@@ -154,7 +154,7 @@ export async function createVideo(input: UploadVideoInput): Promise<Video> {
   const id = `v-${Date.now().toString(36)}`
   const rows = await query<VideoRow>(
     `INSERT INTO videos (id, title, description, category, thumbnail, duration_seconds, resolution, file_size_mb, status, views, video_url)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'processing',0,$9)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'ready',0,$9)
      RETURNING *`,
     [
       id,

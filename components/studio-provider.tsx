@@ -231,23 +231,7 @@ export function StudioProvider({
   const uploadVideo = React.useCallback(async (input: UploadVideoInput) => {
     const created = await VideoService.create(input)
     setVideos((previous) => [created, ...previous])
-    toast.success('Upload started', { description: 'Processing video metadata.' })
-    const timer = setTimeout(async () => {
-      processingTimers.current.delete(created.id)
-      try {
-        await VideoService.setStatus(created.id, 'ready')
-        setVideos((previous) =>
-          previous.map((video) => (video.id === created.id ? { ...video, status: 'ready' } : video)),
-        )
-        toast.success(`"${created.title}" is ready`, { description: 'Added to the video library.' })
-      } catch {
-        setVideos((previous) =>
-          previous.map((video) => (video.id === created.id ? { ...video, status: 'failed' } : video)),
-        )
-        toast.error('Processing failed', { description: `"${created.title}" could not be processed.` })
-      }
-    }, 3200)
-    processingTimers.current.set(created.id, timer)
+    toast.success(`"${created.title}" added to library`)
     return created
   }, [])
 

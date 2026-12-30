@@ -73,15 +73,16 @@ export function StreamControlPanel() {
 
   // Keep the form in sync when the runtime config is replaced (e.g. stream started with new values).
   React.useEffect(() => {
+    const fallbackPlaylistId = config.playlistId || playlists[0]?.id || ''
     reset({
-      playlistId: config.playlistId,
+      playlistId: fallbackPlaylistId,
       title: config.title,
       description: config.description,
       quality: config.quality,
       loop: config.loop,
       thumbnail: config.thumbnail,
     })
-  }, [config.playlistId, config.title, config.description, config.quality, config.loop, config.thumbnail, reset])
+  }, [config.playlistId, config.title, config.description, config.quality, config.loop, config.thumbnail, playlists, reset])
 
   const playlistId = watch('playlistId')
   const quality = watch('quality')
@@ -120,9 +121,14 @@ export function StreamControlPanel() {
       event.target.value = ''
       return
     }
-    const objectUrl = URL.createObjectURL(file)
-    setValue('thumbnail', objectUrl, { shouldValidate: true })
-    toast.success('Thumbnail selected', { description: `${file.name} will be used the next time you go live.` })
+    const reader = new FileReader()
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setValue('thumbnail', reader.result, { shouldValidate: true })
+        toast.success('Thumbnail selected', { description: `${file.name} will be used the next time you go live.` })
+      }
+    }
+    reader.readAsDataURL(file)
     event.target.value = ''
   }
 

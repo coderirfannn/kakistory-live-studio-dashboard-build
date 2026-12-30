@@ -14,6 +14,23 @@ export async function GET() {
     const pool = getPool()
     const [runtime, logs, { channel }] = await Promise.all([getRuntime(), listLogs(10), getSettingsAndChannel()])
 
+    const workerUrl = (process.env.RENDER_WORKER_URL || 'https://kakistory-ffmpeg-worker-3cam.onrender.com').replace(/\/$/, '')
+    let workerState: 'operational' | 'degraded' | 'down' = 'degraded'
+    let workerDetail = 'Render worker · sleeping or unreachable'
+    let workerLatencyMs: number | undefined
+    try {
+      const wStart = Date.now()
+      const wRes = await fetch(`${workerUrl}/healthz`, { signal: AbortSignal.timeout(2500) })
+      workerLatencyMs = Date.now() - wStart
+      if (wRes.ok) {
+        const wJson = (await wRes.json()) as { streaming?: boolean }
+        workerState = 'operational'
+        workerDetail = wJson.streaming ? 'Render worker · streaming RTMP' : 'Render worker · idle & polling'
+      }
+    } catch {
+      workerState = 'degraded'
+    }
+
     const totalMem = os.totalmem()
     const freeMem = os.freemem()
     const ramPercent = totalMem > 0 ? Math.round(((totalMem - freeMem) / totalMem) * 100) : 0
@@ -24,7 +41,7 @@ export async function GET() {
     return NextResponse.json({
       ...EMPTY_HEALTH,
       backend: 'operational',
-      worker: 'operational',
+      worker: workerState,
       cpuPercent,
       ramPercent,
       diskPercent: 0,
@@ -44,10 +61,11 @@ export async function GET() {
       lastHealthCheckAt: new Date().toISOString(),
       services: [
         { id: 'backend', name: 'Backend API', detail: 'Next.js Route Handlers · live', state: 'operational', latencyMs: Math.max(1, dbLatencyMs) },
+        { id: 'worker', name: 'FFmpeg Worker', detail: workerDetail, state: workerState, latencyMs: workerLatencyMs },
         {
           id: 'supabase',
           name: 'Supabase Postgres',
-          detail: `aws-1-eu-west-1 · pool ${pool.totalCount} / 10 connections`,
+          detail: `aws-1-eu-west-1 · pool ${pool.totalCount} / 3 connections`,
           state: 'operational',
           latencyMs: dbLatencyMs,
         },

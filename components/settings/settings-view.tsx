@@ -518,9 +518,11 @@ function NotificationSettings() {
 function SecuritySettings() {
   const { settings, updateSettings } = useStudioData()
   const [name, setName] = React.useState(settings.adminName)
+  const [currentPassword, setCurrentPassword] = React.useState('')
   const [password, setPassword] = React.useState('')
   const [confirmPassword, setConfirmPassword] = React.useState('')
   const [passwordError, setPasswordError] = React.useState<string | null>(null)
+  const [updatingPassword, setUpdatingPassword] = React.useState(false)
 
   const initials = settings.adminName
     .split(' ')
@@ -529,7 +531,11 @@ function SecuritySettings() {
     .slice(0, 2)
     .toUpperCase()
 
-  const updatePassword = () => {
+  const updatePassword = async () => {
+    if (!currentPassword) {
+      setPasswordError('Enter your current password')
+      return
+    }
     if (password.length < 8) {
       setPasswordError('Use at least 8 characters')
       return
@@ -539,11 +545,27 @@ function SecuritySettings() {
       return
     }
     setPasswordError(null)
-    setPassword('')
-    setConfirmPassword('')
-    toast.info('Password changes are disabled in demo mode', {
-      description: 'Connect the auth provider to enable credential updates.',
-    })
+    setUpdatingPassword(true)
+    try {
+      const res = await fetch('/api/auth/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currentPassword, newPassword: password }),
+      })
+      const data = (await res.json()) as { error?: string }
+      if (!res.ok) {
+        setPasswordError(data.error ?? 'Could not update password')
+        return
+      }
+      setCurrentPassword('')
+      setPassword('')
+      setConfirmPassword('')
+      toast.success('Admin password updated')
+    } catch {
+      setPasswordError('Could not update password')
+    } finally {
+      setUpdatingPassword(false)
+    }
   }
 
   return (
@@ -589,10 +611,10 @@ function SecuritySettings() {
 
       <SectionCard
         title="Password management"
-        description="Passwords are never displayed or stored in the browser. This form is a placeholder for the auth provider flow."
+        description="Update your administrator login password stored in Supabase Postgres."
         footer={
-          <Button onClick={updatePassword}>
-            <KeyRound aria-hidden="true" />
+          <Button onClick={updatePassword} disabled={updatingPassword}>
+            {updatingPassword ? <Loader2 className="animate-spin" aria-hidden="true" /> : <KeyRound aria-hidden="true" />}
             Update password
           </Button>
         }
@@ -600,7 +622,14 @@ function SecuritySettings() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor="security-current">Current password</Label>
-            <Input id="security-current" type="password" autoComplete="current-password" placeholder="••••••••" disabled />
+            <Input
+              id="security-current"
+              type="password"
+              autoComplete="current-password"
+              value={currentPassword}
+              onChange={(event) => setCurrentPassword(event.target.value)}
+              placeholder="Enter current password"
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="security-new">New password</Label>
@@ -670,6 +699,19 @@ function SecuritySettings() {
 
 export function SettingsView() {
   const [tab, setTab] = React.useState('general')
+
+  React.useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('yt_connected') === '1') {
+      setTab('youtube')
+      toast.success('YouTube channel connected')
+      window.history.replaceState({}, '', '/settings')
+    } else if (params.get('yt_error')) {
+      setTab('youtube')
+      toast.error('YouTube connection failed', { description: params.get('yt_error') ?? undefined })
+      window.history.replaceState({}, '', '/settings')
+    }
+  }, [])
 
   return (
     <div className="space-y-6">

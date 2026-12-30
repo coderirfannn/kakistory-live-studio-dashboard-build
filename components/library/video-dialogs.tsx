@@ -50,10 +50,22 @@ export function VideoPreviewDialog({ video, onOpenChange }: VideoPreviewDialogPr
               </DialogDescription>
             </DialogHeader>
             <div className="relative aspect-video overflow-hidden rounded-lg border border-border bg-muted">
-              <Image src={video.thumbnail} alt={`Thumbnail for ${video.title}`} fill sizes="600px" className="object-cover" />
-              <span className="tabular absolute right-2 bottom-2 rounded bg-background/90 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
-                {formatClock(video.durationSeconds)}
-              </span>
+              {video.videoUrl ? (
+                <video
+                  src={video.videoUrl}
+                  poster={video.thumbnail}
+                  controls
+                  playsInline
+                  className="size-full object-contain bg-black"
+                />
+              ) : (
+                <>
+                  <Image src={video.thumbnail} alt={`Thumbnail for ${video.title}`} fill sizes="600px" className="object-cover" />
+                  <span className="tabular absolute right-2 bottom-2 rounded bg-background/90 px-1.5 py-0.5 font-mono text-[11px] text-foreground">
+                    {formatClock(video.durationSeconds)}
+                  </span>
+                </>
+              )}
             </div>
             <p className="text-sm text-pretty text-muted-foreground">{video.description}</p>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-3 rounded-lg border border-border p-3 text-sm sm:grid-cols-3">

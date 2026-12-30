@@ -145,6 +145,8 @@ export function UploadVideoDialog({ open, onOpenChange }: UploadVideoDialogProps
           if (xhr.status >= 200 && xhr.status < 300) {
             setProgress(100)
             resolve()
+          } else if (xhr.status === 413) {
+            reject(new Error('File exceeds Supabase Storage 50 MB Free tier limit. Use a smaller file or upgrade Supabase Storage limit.'))
           } else {
             reject(new Error(`Upload failed with status ${xhr.status}`))
           }
@@ -164,7 +166,36 @@ export function UploadVideoDialog({ open, onOpenChange }: UploadVideoDialogProps
     }
 
     const fileSizeMb = Math.max(1, Math.round(file.size / (1024 * 1024)))
-    const durationSeconds = Math.min(2400, Math.max(180, Math.round(fileSizeMb * 0.9)))
+    let durationSeconds = Math.min(2400, Math.max(60, Math.round(fileSizeMb * 0.9)))
+    let resolution: '1280×720' | '1920×1080' | '2560×1440' | '3840×2160' = '1920×1080'
+
+    try {
+      const meta = await new Promise<{ duration: number; width: number; height: number }>((resolve) => {
+        const videoEl = document.createElement('video')
+        videoEl.preload = 'metadata'
+        const objUrl = URL.createObjectURL(file)
+        videoEl.onloadedmetadata = () => {
+          URL.revokeObjectURL(objUrl)
+          resolve({
+            duration: Number.isFinite(videoEl.duration) ? Math.round(videoEl.duration) : durationSeconds,
+            width: videoEl.videoWidth,
+            height: videoEl.videoHeight,
+          })
+        }
+        videoEl.onerror = () => {
+          URL.revokeObjectURL(objUrl)
+          resolve({ duration: durationSeconds, width: 1920, height: 1080 })
+        }
+        videoEl.src = objUrl
+      })
+      if (meta.duration > 0) durationSeconds = meta.duration
+      if (meta.height >= 2160) resolution = '3840×2160'
+      else if (meta.height >= 1440) resolution = '2560×1440'
+      else if (meta.height >= 1080) resolution = '1920×1080'
+      else if (meta.height > 0) resolution = '1280×720'
+    } catch {
+      // keep fallback metadata
+    }
 
     try {
       await uploadVideo({
@@ -173,7 +204,7 @@ export function UploadVideoDialog({ open, onOpenChange }: UploadVideoDialogProps
         category: values.category,
         thumbnail: values.thumbnail,
         durationSeconds,
-        resolution: '1920×1080',
+        resolution,
         fileSizeMb,
         videoUrl,
       })
