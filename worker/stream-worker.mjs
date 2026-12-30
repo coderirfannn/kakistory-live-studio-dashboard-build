@@ -249,14 +249,15 @@ async function processPendingShortClip() {
   }
   if (!clip) return
 
+  const inputSource = clip.video_url || findMediaFile([clip.video_id])
+  if (!inputSource) {
+    return
+  }
+
   clippingBusy = true
   const outPath = path.resolve(os.tmpdir(), `${clip.id}.mp4`)
   try {
     await pool.query("UPDATE short_clips SET status = 'processing', error_message = NULL WHERE id = $1", [clip.id])
-    const inputSource = clip.video_url || findMediaFile([clip.video_id])
-    if (!inputSource) {
-      throw new Error('No source video_url or local file found for this video')
-    }
     console.log(`[shorts] Clipping ${clip.id} (${clip.start_seconds}s..${clip.end_seconds}s)`)
     await runFfmpegClip(inputSource, clip.start_seconds, clip.duration_seconds, outPath)
     const clipUrl = await uploadClipToSupabase(clip.id, outPath)
