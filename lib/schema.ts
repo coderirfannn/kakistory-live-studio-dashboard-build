@@ -115,6 +115,13 @@ CREATE TABLE IF NOT EXISTS youtube_tokens (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS rtmp_config (
+  id TEXT PRIMARY KEY DEFAULT 'default',
+  ingest_url TEXT NOT NULL DEFAULT 'rtmp://a.rtmp.youtube.com/live2',
+  stream_key_enc TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 ALTER TABLE videos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE playlists ENABLE ROW LEVEL SECURITY;
 ALTER TABLE schedules ENABLE ROW LEVEL SECURITY;
@@ -124,6 +131,7 @@ ALTER TABLE stream_logs ENABLE ROW LEVEL SECURITY;
 ALTER TABLE studio_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE studio_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE youtube_tokens ENABLE ROW LEVEL SECURITY;
+ALTER TABLE rtmp_config ENABLE ROW LEVEL SECURITY;
 `
 
 async function runInitialize(): Promise<void> {

@@ -256,6 +256,67 @@ function StreamingSettings() {
   const [defaultQuality, setDefaultQuality] = React.useState<StreamQuality>(settings.defaultQuality)
   const [autoRecovery, setAutoRecovery] = React.useState(settings.autoRecovery)
   const [retries, setRetries] = React.useState(String(settings.autoRecoveryRetries))
+  const [ingestUrl, setIngestUrl] = React.useState('rtmp://a.rtmp.youtube.com/live2')
+  const [streamKey, setStreamKey] = React.useState('')
+  const [savingRtmp, setSavingRtmp] = React.useState(false)
+
+  React.useEffect(() => {
+    let active = true
+    fetch('/api/settings/rtmp')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ingestUrl?: string } | null) => {
+        if (active && data?.ingestUrl) setIngestUrl(data.ingestUrl)
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const saveRtmp = async () => {
+    if (!streamKey.trim()) {
+      toast.error('Enter your YouTube stream key first')
+      return
+    }
+    setSavingRtmp(true)
+    try {
+      const res = await fetch('/api/settings/rtmp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ingestUrl, streamKey }),
+      })
+      const data = (await res.json()) as { error?: string; configured?: boolean }
+      if (!res.ok) {
+        toast.error(data.error ?? 'Could not save RTMP key')
+        return
+      }
+      setStreamKey('')
+      updateSettings({ rtmpConfigured: true })
+      toast.success('RTMP stream key saved securely')
+    } catch {
+      toast.error('Could not save RTMP key')
+    } finally {
+      setSavingRtmp(false)
+    }
+  }
+
+  const clearRtmp = async () => {
+    setSavingRtmp(true)
+    try {
+      const res = await fetch('/api/settings/rtmp', { method: 'DELETE' })
+      if (!res.ok) {
+        toast.error('Could not clear RTMP key')
+        return
+      }
+      setStreamKey('')
+      updateSettings({ rtmpConfigured: false })
+      toast.success('RTMP stream key removed')
+    } catch {
+      toast.error('Could not clear RTMP key')
+    } finally {
+      setSavingRtmp(false)
+    }
+  }
 
   const save = () => {
     updateSettings({
@@ -304,21 +365,45 @@ function StreamingSettings() {
             {settings.rtmpConfigured ? 'Configured' : 'Not configured'}
           </StatusBadge>
         </div>
-        <dl className="grid gap-3 px-4 py-3 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-xs text-muted-foreground">Ingest URL</dt>
-            <dd className="mt-0.5 font-mono text-xs text-foreground">rtmp://a.rtmp.youtube.com/live2</dd>
+        <div className="grid gap-3 px-4 py-3 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="rtmp-ingest-url">Ingest URL</Label>
+            <Input
+              id="rtmp-ingest-url"
+              value={ingestUrl}
+              onChange={(e) => setIngestUrl(e.target.value)}
+              placeholder="rtmp://a.rtmp.youtube.com/live2"
+              className="font-mono text-xs"
+            />
           </div>
-          <div>
-            <dt className="text-xs text-muted-foreground">Stream key</dt>
-            <dd className="mt-0.5 font-mono text-xs tracking-widest text-foreground" aria-label="Stream key hidden">
-              ••••••••••••••••••••
-            </dd>
+          <div className="grid gap-1.5">
+            <Label htmlFor="rtmp-stream-key">Stream key</Label>
+            <Input
+              id="rtmp-stream-key"
+              type="password"
+              value={streamKey}
+              onChange={(e) => setStreamKey(e.target.value)}
+              placeholder={settings.rtmpConfigured ? '•••••••••••••••••••• (saved — enter new to replace)' : 'Paste YouTube stream key'}
+              className="font-mono text-xs"
+            />
           </div>
-        </dl>
-        <p className="border-t border-border px-4 py-2.5 text-[11px] text-muted-foreground">
-          Stream keys are stored server-side with the worker and are never sent to the browser.
-        </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5">
+          <p className="text-[11px] text-muted-foreground">
+            Stream keys are encrypted (AES-256-GCM) server-side in Supabase and are never sent back to the browser.
+          </p>
+          <div className="flex items-center gap-2">
+            {settings.rtmpConfigured ? (
+              <Button type="button" variant="outline" size="sm" disabled={savingRtmp} onClick={clearRtmp}>
+                Clear key
+              </Button>
+            ) : null}
+            <Button type="button" size="sm" disabled={savingRtmp} onClick={saveRtmp}>
+              {savingRtmp ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : null}
+              {settings.rtmpConfigured ? 'Update key' : 'Save RTMP key'}
+            </Button>
+          </div>
+        </div>
       </div>
 
       <div className="flex flex-col gap-4 rounded-lg border border-border bg-secondary/30 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
