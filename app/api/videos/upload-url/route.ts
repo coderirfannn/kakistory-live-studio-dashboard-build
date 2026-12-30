@@ -34,6 +34,7 @@ export async function POST(request: Request) {
     const signRes = await fetch(`${SUPABASE_URL}/storage/v1/object/upload/sign/${BUCKET}/${objectPath}`, {
       method: 'POST',
       headers: authHeaders,
+      body: JSON.stringify({}),
     })
 
     const signData = (await signRes.json()) as { url?: string; error?: string; message?: string }
