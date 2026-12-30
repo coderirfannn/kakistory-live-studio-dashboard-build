@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { CalendarClock, Loader2, Scissors, Send, Sparkles, Trash2, Youtube } from 'lucide-react'
+import { CalendarClock, ExternalLink, Loader2, Scissors, Send, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { EmptyState } from '@/components/empty-state'
@@ -433,7 +433,7 @@ export function ShortsStudioView() {
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
                           >
-                            <Youtube className="size-3.5" />
+                            <ExternalLink className="size-3.5" />
                             View on YouTube
                           </a>
                         ) : null}
