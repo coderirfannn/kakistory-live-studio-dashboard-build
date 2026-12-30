@@ -2,7 +2,10 @@ import crypto from 'node:crypto'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
+import ffmpegStatic from 'ffmpeg-static'
 import { Pool } from 'pg'
+
+const FFMPEG_BIN = process.env.FFMPEG_PATH || ffmpegStatic || 'ffmpeg'
 
 function loadEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return
@@ -116,7 +119,14 @@ function startFfmpeg(inputFile, rtmpUrl, quality) {
   ]
 
   console.log(`[worker] Starting FFmpeg -> ${path.basename(inputFile)} (${quality})`)
-  ffmpegProc = spawn('ffmpeg', args, { stdio: ['ignore', 'pipe', 'pipe'] })
+  ffmpegProc = spawn(FFMPEG_BIN, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+
+  ffmpegProc.on('error', async (err) => {
+    console.error('[worker] FFmpeg spawn error:', err.message)
+    ffmpegProc = null
+    activeSignature = ''
+    await appendLog('error', `FFmpeg failed to start: ${err.message}`).catch(() => undefined)
+  })
 
   ffmpegProc.stderr.on('data', (chunk) => {
     const text = chunk.toString()
