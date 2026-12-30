@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { generateShortsMetadataWithGemini } from '@/lib/gemini'
-import { createShortClips, listVideos } from '@/lib/studio-repo'
+import { createShortClips, listShortClips, listVideos } from '@/lib/studio-repo'
 
 interface GenerateBody {
   videoId: string
@@ -50,6 +50,23 @@ export async function POST(request: Request) {
       }
     }
 
+    const existingClips = await listShortClips(video.id)
+    const isDuplicate = (s: number, e: number) =>
+      existingClips.some((c) => c.startSeconds === s && c.endSeconds === e)
+
+    const uniqueSegments = segments.filter((seg) => !isDuplicate(seg.startSeconds, seg.endSeconds))
+    if (uniqueSegments.length === 0) {
+      return NextResponse.json(
+        {
+          error:
+            body.mode === 'manual'
+              ? 'This exact clip range already exists for this video.'
+              : 'All Shorts clips for this video and clip length already exist.',
+        },
+        { status: 409 },
+      )
+    }
+
     const useGemini = body.useGemini !== false
     const aiMeta =
       useGemini || !body.title?.trim()
@@ -57,14 +74,14 @@ export async function POST(request: Request) {
             videoTitle: video.title,
             videoDescription: video.description,
             category: video.category,
-            segments: segments.map((seg, i) => ({
+            segments: uniqueSegments.map((seg, i) => ({
               partNumber: i + 1,
-              totalParts: segments.length,
+              totalParts: uniqueSegments.length,
               startSeconds: seg.startSeconds,
               endSeconds: seg.endSeconds,
             })),
           })
-        : segments.map(() => ({
+        : uniqueSegments.map(() => ({
             title: body.title!.trim(),
             description: (body.description || '').trim(),
           }))
@@ -73,7 +90,7 @@ export async function POST(request: Request) {
     const intervalMs = Math.max(1, Number(body.intervalHours ?? 12)) * 3600 * 1000
 
     const created = await createShortClips(
-      segments.map((seg, i) => {
+      uniqueSegments.map((seg, i) => {
         const scheduledAt =
           baseScheduleMs > 0 ? new Date(baseScheduleMs + i * intervalMs).toISOString() : null
         const customTitle = body.mode === 'manual' && body.title?.trim() ? body.title.trim() : aiMeta[i].title
