@@ -111,6 +111,10 @@ export async function POST(request: Request) {
       }),
     )
 
+    // Wake up Render worker if sleeping (fire-and-forget)
+    const workerUrl = (process.env.RENDER_WORKER_URL || 'https://kakistory-ffmpeg-worker-3cam.onrender.com').replace(/\/$/, '')
+    void fetch(`${workerUrl}/healthz`, { signal: AbortSignal.timeout(2500) }).catch(() => undefined)
+
     return NextResponse.json(created, { status: 201 })
   } catch (error) {
     console.error('POST /api/shorts/generate failed:', error)
