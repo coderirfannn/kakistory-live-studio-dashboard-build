@@ -143,37 +143,41 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     let active = true
     ;(async () => {
       try {
-        const data = await apiFetch<{
-          videos: Video[]
-          playlists: Playlist[]
-          schedules: Schedule[]
-          sessions: LiveSession[]
-          channel: ChannelInfo
-          settings: StudioSettings
-          logs: LogEntry[]
-          runtime: StreamRuntime
-        }>('/studio/bootstrap')
+        const [data, nextHealth] = await Promise.all([
+          apiFetch<{
+            videos: Video[]
+            playlists: Playlist[]
+            schedules: Schedule[]
+            sessions: LiveSession[]
+            channel: ChannelInfo | null
+            settings: StudioSettings | null
+            logs: LogEntry[]
+            runtime: StreamRuntime | null
+          }>('/studio/bootstrap'),
+          SystemHealthService.getHealth(),
+        ])
         if (!active) return
         setVideos(data.videos)
         setPlaylists(data.playlists)
         setSchedules(data.schedules)
         setSessions(data.sessions)
-        setChannel(data.channel)
-        setSettings(data.settings)
+        if (data.channel) setChannel(data.channel)
+        if (data.settings) setSettings(data.settings)
         setLogs(data.logs)
-        const pos = resolvePlayback(
-          data.playlists.find((p) => p.id === data.runtime.config.playlistId)?.videoIds ?? [],
-          data.videos,
-          data.runtime.elapsedSeconds,
-          data.runtime.config.loop,
-        )
-        setRuntimeState({
-          ...data.runtime,
-          playbackSeconds: pos.playbackSeconds,
-          playingIndex: pos.index,
-        })
-        const nextHealth = await SystemHealthService.getHealth()
-        if (active) setHealth(nextHealth)
+        if (data.runtime) {
+          const pos = resolvePlayback(
+            data.playlists.find((p) => p.id === data.runtime!.config.playlistId)?.videoIds ?? [],
+            data.videos,
+            data.runtime.elapsedSeconds,
+            data.runtime.config.loop,
+          )
+          setRuntimeState({
+            ...data.runtime,
+            playbackSeconds: pos.playbackSeconds,
+            playingIndex: pos.index,
+          })
+        }
+        setHealth(nextHealth)
       } catch (err) {
         console.error('Failed to bootstrap live studio:', err)
       }

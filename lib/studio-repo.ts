@@ -427,3 +427,51 @@ export async function updateChannel(patch: Partial<ChannelInfo>): Promise<Channe
   ])
   return next
 }
+
+export async function getBootstrapSnapshot() {
+  await ensureDatabaseInitialized()
+  const rows = await query<{
+    videos: VideoRow[]
+    playlists: PlaylistRow[]
+    schedules: ScheduleRow[]
+    sessions: SessionRow[]
+    logs: LogEntry[]
+    runtime: {
+      status: StreamRuntime['status']
+      config: StreamConfig
+      elapsed_seconds: number
+      playback_seconds: number
+    } | null
+    studio: { settings: StudioSettings; channel: ChannelInfo } | null
+  }>(`
+    SELECT
+      COALESCE((SELECT json_agg(v ORDER BY v.uploaded_at DESC) FROM videos v), '[]'::json) AS videos,
+      COALESCE((SELECT json_agg(p ORDER BY p.updated_at DESC) FROM playlists p), '[]'::json) AS playlists,
+      COALESCE((SELECT json_agg(s ORDER BY s.date ASC, s.start_time ASC) FROM schedules s), '[]'::json) AS schedules,
+      COALESCE((SELECT json_agg(ls ORDER BY ls.started_at DESC) FROM live_sessions ls), '[]'::json) AS sessions,
+      COALESCE((SELECT json_agg(l ORDER BY l.created_at ASC) FROM (SELECT id, time, level, message, created_at FROM stream_logs ORDER BY created_at DESC LIMIT 200) l), '[]'::json) AS logs,
+      (SELECT row_to_json(r) FROM (SELECT status, config, elapsed_seconds, playback_seconds FROM stream_runtime WHERE id = 'default') r) AS runtime,
+      (SELECT row_to_json(st) FROM (SELECT settings, channel FROM studio_settings WHERE id = 'default') st) AS studio
+  `)
+
+  const row = rows[0]
+  const runtime = row.runtime
+    ? {
+        status: row.runtime.status,
+        config: row.runtime.config,
+        elapsedSeconds: row.runtime.elapsed_seconds,
+        playbackSeconds: row.runtime.playback_seconds,
+      }
+    : null
+
+  return {
+    videos: (row.videos ?? []).map(mapVideo),
+    playlists: (row.playlists ?? []).map(mapPlaylist),
+    schedules: (row.schedules ?? []).map(mapSchedule),
+    sessions: (row.sessions ?? []).map(mapSession),
+    logs: row.logs ?? [],
+    runtime,
+    settings: row.studio?.settings ?? null,
+    channel: row.studio?.channel ?? null,
+  }
+}

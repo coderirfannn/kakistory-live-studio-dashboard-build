@@ -138,6 +138,13 @@ async function runInitialize(): Promise<void> {
   const pool = getPool()
   const client = await pool.connect()
   try {
+    const { rows } = await client.query<{ ready: boolean }>(
+      "SELECT to_regclass('public.rtmp_config') IS NOT NULL AS ready",
+    )
+    if (rows[0]?.ready) {
+      return
+    }
+
     await client.query(SCHEMA_SQL)
 
     await client.query(
