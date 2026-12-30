@@ -110,7 +110,7 @@ function runFfmpegClip(inputSource, startSec, durationSec, outPath) {
       '-t',
       String(durationSec),
       '-vf',
-      'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920',
+      'split=2[bg][fg];[bg]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=25:5[bg_blur];[fg]scale=1080:-2:force_original_aspect_ratio=decrease[fg_scaled];[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2',
       '-c:v',
       'libx264',
       '-preset',
