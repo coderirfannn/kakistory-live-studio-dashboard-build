@@ -1,6 +1,7 @@
 import crypto from 'node:crypto'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
+import http from 'node:http'
 import path from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
 import { Pool } from 'pg'
@@ -224,6 +225,17 @@ async function tick() {
     console.error('[worker] Poll error:', err.message)
   }
 }
+
+const PORT = Number(process.env.PORT || 10000)
+
+http
+  .createServer((req, res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ ok: true, streaming: Boolean(ffmpegProc) }))
+  })
+  .listen(PORT, '0.0.0.0', () => {
+    console.log(`[worker] Health server listening on :${PORT}`)
+  })
 
 console.log('[worker] KakiStory FFmpeg RTMP worker started. Polling Supabase every 3s...')
 console.log(`[worker] Media folder: ${MEDIA_DIR}`)

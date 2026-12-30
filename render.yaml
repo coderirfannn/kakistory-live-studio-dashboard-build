@@ -1,10 +1,11 @@
 services:
-  - type: worker
+  - type: web
     name: kakistory-ffmpeg-worker
     runtime: docker
     dockerfilePath: ./Dockerfile.worker
-    region: frankfurt
-    plan: starter
+    region: singapore
+    plan: free
+    healthCheckPath: /healthz
     autoDeploy: true
     envVars:
       - key: DATABASE_URL
