@@ -1,14 +1,5 @@
 import type { ChannelInfo, StreamConfig, StudioSettings, WorkerHealth } from '@/types/studio'
 
-export const THUMBNAILS = [
-  '/thumbnails/story-01.png',
-  '/thumbnails/story-02.png',
-  '/thumbnails/story-03.png',
-  '/thumbnails/story-04.png',
-  '/thumbnails/story-05.png',
-  '/thumbnails/story-06.png',
-] as const
-
 export const YOUTUBE_CHANNEL_URL = 'https://www.youtube.com/@KakiStoryChannel'
 
 export const DEFAULT_CHANNEL_INFO: ChannelInfo = {
@@ -25,7 +16,7 @@ export const INITIAL_STREAM_CONFIG: StreamConfig = {
   playlistId: '',
   title: 'KakiStoryChannel Live Stream',
   description: '',
-  thumbnail: '/thumbnails/story-01.png',
+  thumbnail: '/placeholder.svg',
   quality: '1080p60',
   loop: true,
 }

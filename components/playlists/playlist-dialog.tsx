@@ -7,6 +7,7 @@ import { Loader2 } from 'lucide-react'
 import { useForm, useWatch } from 'react-hook-form'
 import { z } from 'zod'
 
+import { ThumbnailField } from '@/components/thumbnail-field'
 import { useStudioData } from '@/components/studio-provider'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,7 +22,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { THUMBNAILS } from '@/lib/studio-constants'
 import { cn } from '@/lib/utils'
 import type { Playlist } from '@/types/studio'
 
@@ -54,7 +54,7 @@ export function PlaylistDialog({ open, onOpenChange, playlist }: PlaylistDialogP
     formState: { errors },
   } = useForm<PlaylistFormValues>({
     resolver: zodResolver(playlistSchema),
-    defaultValues: { name: '', description: '', thumbnail: THUMBNAILS[0], loop: true },
+    defaultValues: { name: '', description: '', thumbnail: '/placeholder.svg', loop: true },
   })
 
   React.useEffect(() => {
@@ -62,7 +62,7 @@ export function PlaylistDialog({ open, onOpenChange, playlist }: PlaylistDialogP
       reset({
         name: playlist?.name ?? '',
         description: playlist?.description ?? '',
-        thumbnail: playlist?.thumbnail ?? THUMBNAILS[0],
+        thumbnail: playlist?.thumbnail ?? '/placeholder.svg',
         loop: playlist?.loop ?? true,
       })
       setSaving(false)
@@ -133,31 +133,15 @@ export function PlaylistDialog({ open, onOpenChange, playlist }: PlaylistDialogP
             {errors.description ? <p className="text-xs text-primary">{errors.description.message}</p> : null}
           </div>
 
-          <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">Playlist thumbnail</legend>
-            <div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label="Playlist thumbnail">
-              {THUMBNAILS.map((source) => {
-                const selected = thumbnail === source
-                return (
-                  <button
-                    key={source}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    aria-label={`Thumbnail ${source.split('-').pop()?.replace('.png', '')}`}
-                    onClick={() => setValue('thumbnail', source, { shouldValidate: true })}
-                    className={cn(
-                      'relative aspect-video overflow-hidden rounded-md border transition-all focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none',
-                      selected ? 'border-primary ring-2 ring-primary/40' : 'border-border hover:border-foreground/30',
-                    )}
-                  >
-                    <Image src={source} alt="" fill sizes="80px" className="object-cover" />
-                  </button>
-                )
-              })}
-            </div>
+          <div className="grid gap-1.5">
+            <ThumbnailField
+              id="playlist-thumbnail"
+              label="Playlist thumbnail"
+              value={thumbnail}
+              onChange={(value) => setValue('thumbnail', value, { shouldValidate: true })}
+            />
             {errors.thumbnail ? <p className="text-xs text-primary">{errors.thumbnail.message}</p> : null}
-          </fieldset>
+          </div>
 
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-secondary/30 px-3 py-2.5">
             <div>

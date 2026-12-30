@@ -8,6 +8,7 @@ import { useForm } from 'react-hook-form'
 import { z } from 'zod'
 
 import { SelectField } from '@/components/select-field'
+import { ThumbnailField } from '@/components/thumbnail-field'
 import { useStudioData } from '@/components/studio-provider'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,7 +22,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { TIMEZONES, THUMBNAILS } from '@/lib/studio-constants'
+import { TIMEZONES } from '@/lib/studio-constants'
 import { RECURRENCE_LABELS } from '@/lib/stream-meta'
 import { findScheduleConflict } from '@/lib/schedule-utils'
 import { cn } from '@/lib/utils'
@@ -104,7 +105,7 @@ export function ScheduleDialog({ open, onOpenChange, schedule, defaultDate }: Sc
       streamTitle: '',
       description: '',
       playlistId: playlists[0]?.id ?? '',
-      thumbnail: THUMBNAILS[0],
+      thumbnail: '/placeholder.svg',
       date,
       startTime: '20:00',
       endDate: date,
@@ -245,31 +246,14 @@ export function ScheduleDialog({ open, onOpenChange, schedule, defaultDate }: Sc
             {errors.description ? <p className="text-xs text-primary">{errors.description.message}</p> : null}
           </div>
 
-          <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">Thumbnail</legend>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6" role="radiogroup" aria-label="Stream thumbnail">
-              {THUMBNAILS.map((source) => {
-                const selected = thumbnail === source
-                return (
-                  <button
-                    key={source}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    aria-label={`Thumbnail ${source.split('-').pop()?.replace('.png', '')}`}
-                    onClick={() => setValue('thumbnail', source, { shouldValidate: true })}
-                    className={cn(
-                      'relative aspect-video overflow-hidden rounded-md border transition-all focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none',
-                      selected ? 'border-primary ring-2 ring-primary/40' : 'border-border hover:border-foreground/30',
-                    )}
-                  >
-                    <Image src={source} alt="" fill sizes="120px" className="object-cover" />
-                  </button>
-                )
-              })}
-            </div>
+          <div className="grid gap-1.5">
+            <ThumbnailField
+              id="schedule-thumbnail"
+              value={thumbnail}
+              onChange={(value) => setValue('thumbnail', value, { shouldValidate: true })}
+            />
             {errors.thumbnail ? <p className="text-xs text-primary">{errors.thumbnail.message}</p> : null}
-          </fieldset>
+          </div>
 
           <div className="grid gap-4 sm:grid-cols-4">
             <div className="grid gap-1.5">

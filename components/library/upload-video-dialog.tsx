@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { z } from 'zod'
 
 import { SelectField } from '@/components/select-field'
+import { ThumbnailField } from '@/components/thumbnail-field'
 import { useStudioData } from '@/components/studio-provider'
 import { Button } from '@/components/ui/button'
 import {
@@ -25,7 +26,6 @@ import { Progress } from '@/components/ui/progress'
 import { Textarea } from '@/components/ui/textarea'
 import { VIDEO_CATEGORIES } from '@/components/library/video-dialogs'
 import { formatFileSize } from '@/lib/format'
-import { THUMBNAILS } from '@/lib/studio-constants'
 import { cn } from '@/lib/utils'
 import type { VideoCategory } from '@/types/studio'
 
@@ -63,7 +63,7 @@ export function UploadVideoDialog({ open, onOpenChange }: UploadVideoDialogProps
     formState: { errors },
   } = useForm<UploadFormValues>({
     resolver: zodResolver(uploadSchema),
-    defaultValues: { title: '', description: '', category: 'Stories', thumbnail: THUMBNAILS[0] },
+    defaultValues: { title: '', description: '', category: 'Stories', thumbnail: '/placeholder.svg' },
   })
 
   const category = watch('category')
@@ -77,7 +77,7 @@ export function UploadVideoDialog({ open, onOpenChange }: UploadVideoDialogProps
 
   React.useEffect(() => {
     if (open) {
-      reset({ title: '', description: '', category: 'Stories', thumbnail: THUMBNAILS[0] })
+      reset({ title: '', description: '', category: 'Stories', thumbnail: '/placeholder.svg' })
       setFile(null)
       setProgress(null)
       setUploading(false)
@@ -271,34 +271,17 @@ export function UploadVideoDialog({ open, onOpenChange }: UploadVideoDialogProps
             {errors.description ? <p className="text-xs text-primary">{errors.description.message}</p> : null}
           </div>
 
-          <fieldset className="grid gap-2">
-            <legend className="mb-1 text-sm font-medium">Thumbnail</legend>
-            <div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label="Video thumbnail">
-              {THUMBNAILS.map((source) => {
-                const selected = thumbnail === source
-                return (
-                  <button
-                    key={source}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    disabled={uploading}
-                    aria-label={`Thumbnail ${source.split('-').pop()?.replace('.png', '')}`}
-                    onClick={() => setValue('thumbnail', source, { shouldValidate: true })}
-                    className={cn(
-                      'relative aspect-video overflow-hidden rounded-md border transition-all focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none',
-                      selected ? 'border-primary ring-2 ring-primary/40' : 'border-border hover:border-foreground/30',
-                    )}
-                  >
-                    <Image src={source} alt="" fill sizes="80px" className="object-cover" />
-                  </button>
-                )
-              })}
-            </div>
+          <div className="grid gap-1.5">
+            <ThumbnailField
+              id="upload-thumbnail"
+              value={thumbnail}
+              onChange={(value) => setValue('thumbnail', value, { shouldValidate: true })}
+              disabled={uploading}
+            />
             <p className="text-[11px] text-muted-foreground">
               Duration and resolution are detected automatically.
             </p>
-          </fieldset>
+          </div>
 
           <DialogFooter className="-mx-4 -mb-4">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={uploading}>
