@@ -233,14 +233,20 @@ async function uploadClipToYouTube(clip, filePath) {
 
 async function processPendingShortClip() {
   if (clippingBusy) return
-  const { rows } = await pool.query(
-    `SELECT c.*, v.video_url FROM short_clips c
-     LEFT JOIN videos v ON v.id = c.video_id
-     WHERE c.status = 'pending'
-     ORDER BY c.created_at ASC, c.start_seconds ASC
-     LIMIT 1`,
-  )
-  const clip = rows[0]
+  let clip
+  try {
+    const { rows } = await pool.query(
+      `SELECT c.*, v.video_url FROM short_clips c
+       LEFT JOIN videos v ON v.id = c.video_id
+       WHERE c.status = 'pending'
+       ORDER BY c.created_at ASC, c.start_seconds ASC
+       LIMIT 1`,
+    )
+    clip = rows[0]
+  } catch (err) {
+    console.warn('[shorts] Poll skipped:', err.message)
+    return
+  }
   if (!clip) return
 
   clippingBusy = true
