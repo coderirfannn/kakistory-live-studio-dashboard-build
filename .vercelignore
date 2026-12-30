@@ -1,0 +1,6 @@
+node_modules
+.next
+worker/media/*.mp4
+worker/media/*.mkv
+worker/media/*.mov
+worker/media/*.flv
