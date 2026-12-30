@@ -1,0 +1,15 @@
+services:
+  - type: worker
+    name: kakistory-ffmpeg-worker
+    runtime: docker
+    dockerfilePath: ./Dockerfile.worker
+    region: frankfurt
+    plan: starter
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTH_SECRET
+        sync: false
+      - key: FFMPEG_PATH
+        value: /usr/bin/ffmpeg
