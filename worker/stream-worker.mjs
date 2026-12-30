@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import http from 'node:http'
+import os from 'node:os'
 import path from 'node:path'
 import ffmpegStatic from 'ffmpeg-static'
 import { Pool } from 'pg'
@@ -26,6 +27,8 @@ loadEnvFile(path.resolve(process.cwd(), '.env.local'))
 
 const DATABASE_URL = process.env.DATABASE_URL
 const AUTH_SECRET = process.env.AUTH_SECRET || 'kakistory-dev-fallback-secret-change-in-prod'
+const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://atcnfvrnfweybhodqvxt.supabase.co').replace(/\/$/, '')
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || ''
 const MEDIA_DIR = path.resolve(process.cwd(), 'worker', 'media')
 
 if (!DATABASE_URL) {
@@ -94,6 +97,186 @@ function findMediaFile(playlistVideoIds) {
 
 let ffmpegProc = null
 let activeSignature = ''
+let clippingBusy = false
+
+function runFfmpegClip(inputSource, startSec, durationSec, outPath) {
+  return new Promise((resolve, reject) => {
+    const args = [
+      '-y',
+      '-ss',
+      String(startSec),
+      '-i',
+      inputSource,
+      '-t',
+      String(durationSec),
+      '-vf',
+      'scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'veryfast',
+      '-crf',
+      '23',
+      '-pix_fmt',
+      'yuv420p',
+      '-c:a',
+      'aac',
+      '-b:a',
+      '128k',
+      '-movflags',
+      '+faststart',
+      outPath,
+    ]
+    const proc = spawn(FFMPEG_BIN, args, { stdio: ['ignore', 'ignore', 'pipe'] })
+    let errTail = ''
+    proc.stderr.on('data', (d) => {
+      errTail = (errTail + d.toString()).slice(-600)
+    })
+    proc.on('error', reject)
+    proc.on('exit', (code) => {
+      if (code === 0) resolve()
+      else reject(new Error(`FFmpeg clip failed (${code}): ${errTail}`))
+    })
+  })
+}
+
+async function uploadClipToSupabase(clipId, filePath) {
+  if (!SUPABASE_SERVICE_KEY) {
+    throw new Error('SUPABASE_SERVICE_ROLE_KEY missing on worker')
+  }
+  const objectPath = `shorts/${clipId}.mp4`
+  const buf = fs.readFileSync(filePath)
+  const upRes = await fetch(`${SUPABASE_URL}/storage/v1/object/videos/${objectPath}`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${SUPABASE_SERVICE_KEY}`,
+      apikey: SUPABASE_SERVICE_KEY,
+      'Content-Type': 'video/mp4',
+      'x-upsert': 'true',
+    },
+    body: buf,
+  })
+  if (!upRes.ok) {
+    throw new Error(`Storage upload failed (${upRes.status}): ${await upRes.text()}`)
+  }
+  return `${SUPABASE_URL}/storage/v1/object/public/videos/${objectPath}`
+}
+
+async function getWorkerYouTubeToken() {
+  const { rows } = await pool.query(
+    "SELECT access_token, refresh_token, expires_at FROM youtube_tokens WHERE id = 'default'",
+  )
+  const row = rows[0]
+  if (!row) return null
+  const exp = row.expires_at ? new Date(row.expires_at).getTime() : 0
+  if (exp > Date.now() + 60_000) return row.access_token
+  if (!row.refresh_token || !process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) {
+    return row.access_token
+  }
+  const res = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: process.env.GOOGLE_CLIENT_ID,
+      client_secret: process.env.GOOGLE_CLIENT_SECRET,
+      refresh_token: row.refresh_token,
+      grant_type: 'refresh_token',
+    }),
+  })
+  const data = await res.json()
+  if (!res.ok || !data.access_token) return row.access_token
+  const nextExp = data.expires_in ? new Date(Date.now() + data.expires_in * 1000).toISOString() : null
+  await pool.query(
+    "UPDATE youtube_tokens SET access_token = $1, expires_at = $2, updated_at = NOW() WHERE id = 'default'",
+    [data.access_token, nextExp],
+  )
+  return data.access_token
+}
+
+async function uploadClipToYouTube(clip, filePath) {
+  const token = await getWorkerYouTubeToken()
+  if (!token) throw new Error('YouTube channel not connected')
+  const buf = fs.readFileSync(filePath)
+  const schedMs = clip.scheduled_at ? new Date(clip.scheduled_at).getTime() : 0
+  const isScheduled = schedMs > Date.now() + 120_000
+  const metadata = {
+    snippet: { title: clip.title.slice(0, 100), description: clip.description.slice(0, 5000), categoryId: '24' },
+    status: isScheduled
+      ? { privacyStatus: 'private', publishAt: new Date(schedMs).toISOString(), selfDeclaredMadeForKids: false }
+      : { privacyStatus: 'public', selfDeclaredMadeForKids: false },
+  }
+  const initRes = await fetch(
+    'https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Length': String(buf.byteLength),
+        'X-Upload-Content-Type': 'video/mp4',
+      },
+      body: JSON.stringify(metadata),
+    },
+  )
+  if (!initRes.ok) throw new Error(`YouTube init failed (${initRes.status})`)
+  const uploadUrl = initRes.headers.get('location')
+  if (!uploadUrl) throw new Error('Missing YouTube upload location')
+  const putRes = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'video/mp4', 'Content-Length': String(buf.byteLength) },
+    body: buf,
+  })
+  const putData = await putRes.json().catch(() => ({}))
+  if (!putRes.ok || !putData.id) throw new Error(putData.error?.message || `YouTube upload failed (${putRes.status})`)
+  return { youtubeVideoId: putData.id, status: isScheduled ? 'scheduled' : 'published' }
+}
+
+async function processPendingShortClip() {
+  if (clippingBusy) return
+  const { rows } = await pool.query(
+    `SELECT c.*, v.video_url FROM short_clips c
+     LEFT JOIN videos v ON v.id = c.video_id
+     WHERE c.status = 'pending'
+     ORDER BY c.created_at ASC, c.start_seconds ASC
+     LIMIT 1`,
+  )
+  const clip = rows[0]
+  if (!clip) return
+
+  clippingBusy = true
+  const outPath = path.resolve(os.tmpdir(), `${clip.id}.mp4`)
+  try {
+    await pool.query("UPDATE short_clips SET status = 'processing', error_message = NULL WHERE id = $1", [clip.id])
+    const inputSource = clip.video_url || findMediaFile([clip.video_id])
+    if (!inputSource) {
+      throw new Error('No source video_url or local file found for this video')
+    }
+    console.log(`[shorts] Clipping ${clip.id} (${clip.start_seconds}s..${clip.end_seconds}s)`)
+    await runFfmpegClip(inputSource, clip.start_seconds, clip.duration_seconds, outPath)
+    const clipUrl = await uploadClipToSupabase(clip.id, outPath)
+
+    if (clip.auto_publish) {
+      const yt = await uploadClipToYouTube(clip, outPath)
+      await pool.query(
+        'UPDATE short_clips SET clip_url = $2, status = $3, youtube_video_id = $4 WHERE id = $1',
+        [clip.id, clipUrl, yt.status, yt.youtubeVideoId],
+      )
+      await appendLog('success', `Short "${clip.title}" rendered & ${yt.status} on YouTube (${yt.youtubeVideoId}).`)
+    } else {
+      await pool.query("UPDATE short_clips SET clip_url = $2, status = 'ready' WHERE id = $1", [clip.id, clipUrl])
+      await appendLog('success', `Short "${clip.title}" ready for review/scheduling.`)
+    }
+  } catch (err) {
+    console.error(`[shorts] Failed ${clip.id}:`, err.message)
+    await pool.query("UPDATE short_clips SET status = 'failed', error_message = $2 WHERE id = $1", [
+      clip.id,
+      err.message.slice(0, 500),
+    ])
+  } finally {
+    if (fs.existsSync(outPath)) fs.unlinkSync(outPath)
+    clippingBusy = false
+  }
+}
 
 function stopFfmpeg(reason) {
   if (!ffmpegProc) return
@@ -240,7 +423,10 @@ http
 console.log('[worker] KakiStory FFmpeg RTMP worker started. Polling Supabase every 3s...')
 console.log(`[worker] Media folder: ${MEDIA_DIR}`)
 void tick()
-const timer = setInterval(tick, 3000)
+const timer = setInterval(() => {
+  void tick()
+  void processPendingShortClip()
+}, 3000)
 
 process.on('SIGINT', () => {
   clearInterval(timer)

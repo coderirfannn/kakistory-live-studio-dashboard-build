@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   ListVideo,
   Radio,
+  Scissors,
   Settings,
   type LucideIcon,
 } from 'lucide-react'
@@ -49,6 +50,12 @@ export const NAV_GROUPS: NavGroup[] = [
         href: '/library',
         icon: Clapperboard,
         description: 'Source videos available to stream.',
+      },
+      {
+        title: 'Shorts Studio',
+        href: '/shorts',
+        icon: Scissors,
+        description: 'Auto-clip & schedule YouTube Shorts.',
       },
       {
         title: 'Playlists',

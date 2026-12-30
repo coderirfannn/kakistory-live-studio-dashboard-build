@@ -228,3 +228,22 @@ export interface UploadVideoInput {
   fileSizeMb: number
   videoUrl?: string
 }
+
+export type ShortClipStatus = 'pending' | 'processing' | 'ready' | 'scheduled' | 'published' | 'failed'
+
+export interface ShortClip {
+  id: string
+  videoId: string
+  title: string
+  description: string
+  startSeconds: number
+  endSeconds: number
+  durationSeconds: number
+  clipUrl?: string
+  status: ShortClipStatus
+  scheduledAt: string | null
+  autoPublish: boolean
+  youtubeVideoId?: string
+  errorMessage?: string
+  createdAt: string
+}

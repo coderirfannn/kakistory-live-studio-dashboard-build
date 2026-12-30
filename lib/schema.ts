@@ -123,6 +123,27 @@ CREATE TABLE IF NOT EXISTS rtmp_config (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS short_clips (
+  id TEXT PRIMARY KEY,
+  video_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  start_seconds INTEGER NOT NULL,
+  end_seconds INTEGER NOT NULL,
+  duration_seconds INTEGER NOT NULL,
+  clip_url TEXT,
+  status TEXT NOT NULL DEFAULT 'pending',
+  scheduled_at TIMESTAMPTZ,
+  auto_publish BOOLEAN NOT NULL DEFAULT FALSE,
+  youtube_video_id TEXT,
+  error_message TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_short_clips_video_id ON short_clips (video_id);
+CREATE INDEX IF NOT EXISTS idx_short_clips_status ON short_clips (status);
+CREATE INDEX IF NOT EXISTS idx_short_clips_scheduled_at ON short_clips (scheduled_at);
+
 ALTER TABLE videos ENABLE ROW LEVEL SECURITY;
 ALTER TABLE playlists ENABLE ROW LEVEL SECURITY;
 ALTER TABLE schedules ENABLE ROW LEVEL SECURITY;
@@ -133,6 +154,7 @@ ALTER TABLE studio_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE studio_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE youtube_tokens ENABLE ROW LEVEL SECURITY;
 ALTER TABLE rtmp_config ENABLE ROW LEVEL SECURITY;
+ALTER TABLE short_clips ENABLE ROW LEVEL SECURITY;
 `
 
 async function runInitialize(): Promise<void> {
@@ -140,7 +162,7 @@ async function runInitialize(): Promise<void> {
   const client = await pool.connect()
   try {
     const { rows } = await client.query<{ ready: boolean }>(
-      "SELECT to_regclass('public.rtmp_config') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'videos' AND column_name = 'video_url') AS ready",
+      "SELECT to_regclass('public.short_clips') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'videos' AND column_name = 'video_url') AS ready",
     )
     if (rows[0]?.ready) {
       return

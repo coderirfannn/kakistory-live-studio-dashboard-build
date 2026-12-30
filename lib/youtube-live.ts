@@ -18,7 +18,7 @@ export function encryptStreamKey(plain: string): string {
   return `${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`
 }
 
-async function getValidYouTubeAccessToken(): Promise<string | null> {
+export async function getValidYouTubeAccessToken(): Promise<string | null> {
   await ensureDatabaseInitialized()
   const rows = await query<{
     access_token: string

@@ -9,6 +9,8 @@ import type {
   Playlist,
   Schedule,
   ScheduleStatus,
+  ShortClip,
+  ShortClipStatus,
   StreamConfig,
   StreamRuntime,
   StudioSettings,
@@ -535,4 +537,114 @@ export async function getBootstrapSnapshot() {
     channel,
     health,
   }
+}
+
+interface ShortClipRow {
+  id: string
+  video_id: string
+  title: string
+  description: string
+  start_seconds: number
+  end_seconds: number
+  duration_seconds: number
+  clip_url: string | null
+  status: ShortClipStatus
+  scheduled_at: Date | string | null
+  auto_publish: boolean
+  youtube_video_id: string | null
+  error_message: string | null
+  created_at: Date | string
+}
+
+function mapShortClip(row: ShortClipRow): ShortClip {
+  return {
+    id: row.id,
+    videoId: row.video_id,
+    title: row.title,
+    description: row.description,
+    startSeconds: row.start_seconds,
+    endSeconds: row.end_seconds,
+    durationSeconds: row.duration_seconds,
+    clipUrl: row.clip_url ?? undefined,
+    status: row.status,
+    scheduledAt: row.scheduled_at ? toIso(row.scheduled_at) : null,
+    autoPublish: row.auto_publish,
+    youtubeVideoId: row.youtube_video_id ?? undefined,
+    errorMessage: row.error_message ?? undefined,
+    createdAt: toIso(row.created_at),
+  }
+}
+
+export async function listShortClips(videoId?: string): Promise<ShortClip[]> {
+  await ensureDatabaseInitialized()
+  const rows = videoId
+    ? await query<ShortClipRow>('SELECT * FROM short_clips WHERE video_id = $1 ORDER BY start_seconds ASC', [videoId])
+    : await query<ShortClipRow>('SELECT * FROM short_clips ORDER BY created_at DESC, start_seconds ASC')
+  return rows.map(mapShortClip)
+}
+
+export async function getShortClip(id: string): Promise<ShortClip | null> {
+  await ensureDatabaseInitialized()
+  const rows = await query<ShortClipRow>('SELECT * FROM short_clips WHERE id = $1 LIMIT 1', [id])
+  return rows[0] ? mapShortClip(rows[0]) : null
+}
+
+export async function createShortClips(
+  clips: Array<Omit<ShortClip, 'createdAt' | 'clipUrl' | 'youtubeVideoId' | 'errorMessage'>>,
+): Promise<ShortClip[]> {
+  await ensureDatabaseInitialized()
+  const created: ShortClip[] = []
+  for (const c of clips) {
+    const rows = await query<ShortClipRow>(
+      `INSERT INTO short_clips (id, video_id, title, description, start_seconds, end_seconds, duration_seconds, status, scheduled_at, auto_publish)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+       RETURNING *`,
+      [
+        c.id,
+        c.videoId,
+        c.title,
+        c.description,
+        c.startSeconds,
+        c.endSeconds,
+        c.durationSeconds,
+        c.status,
+        c.scheduledAt,
+        c.autoPublish,
+      ],
+    )
+    created.push(mapShortClip(rows[0]))
+  }
+  return created
+}
+
+export async function updateShortClip(
+  id: string,
+  patch: Partial<Pick<ShortClip, 'title' | 'description' | 'scheduledAt' | 'autoPublish' | 'status' | 'youtubeVideoId' | 'errorMessage'>>,
+): Promise<ShortClip | null> {
+  await ensureDatabaseInitialized()
+  const existing = await query<ShortClipRow>('SELECT * FROM short_clips WHERE id = $1', [id])
+  if (existing.length === 0) return null
+  const cur = existing[0]
+  const rows = await query<ShortClipRow>(
+    `UPDATE short_clips
+     SET title = $2, description = $3, scheduled_at = $4, auto_publish = $5, status = $6, youtube_video_id = $7, error_message = $8
+     WHERE id = $1
+     RETURNING *`,
+    [
+      id,
+      patch.title ?? cur.title,
+      patch.description ?? cur.description,
+      patch.scheduledAt !== undefined ? patch.scheduledAt : cur.scheduled_at,
+      patch.autoPublish ?? cur.auto_publish,
+      patch.status ?? cur.status,
+      patch.youtubeVideoId !== undefined ? patch.youtubeVideoId : cur.youtube_video_id,
+      patch.errorMessage !== undefined ? patch.errorMessage : cur.error_message,
+    ],
+  )
+  return mapShortClip(rows[0])
+}
+
+export async function deleteShortClip(id: string): Promise<void> {
+  await ensureDatabaseInitialized()
+  await query('DELETE FROM short_clips WHERE id = $1', [id])
 }
