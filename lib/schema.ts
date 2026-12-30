@@ -16,7 +16,8 @@ CREATE TABLE IF NOT EXISTS videos (
   file_size_mb INTEGER NOT NULL DEFAULT 0,
   uploaded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   status TEXT NOT NULL DEFAULT 'processing',
-  views INTEGER NOT NULL DEFAULT 0
+  views INTEGER NOT NULL DEFAULT 0,
+  video_url TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_videos_uploaded_at ON videos (uploaded_at DESC);
@@ -139,13 +140,14 @@ async function runInitialize(): Promise<void> {
   const client = await pool.connect()
   try {
     const { rows } = await client.query<{ ready: boolean }>(
-      "SELECT to_regclass('public.rtmp_config') IS NOT NULL AS ready",
+      "SELECT to_regclass('public.rtmp_config') IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'videos' AND column_name = 'video_url') AS ready",
     )
     if (rows[0]?.ready) {
       return
     }
 
     await client.query(SCHEMA_SQL)
+    await client.query('ALTER TABLE videos ADD COLUMN IF NOT EXISTS video_url TEXT')
 
     await client.query(
       `INSERT INTO stream_runtime (id, status, config, elapsed_seconds, playback_seconds)

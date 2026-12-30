@@ -1,0 +1,12 @@
+FROM node:22-alpine
+
+RUN apk add --no-cache ffmpeg
+
+WORKDIR /app
+COPY package.json pnpm-lock.yaml ./
+RUN corepack enable && pnpm install --prod --frozen-lockfile --ignore-scripts
+
+COPY worker ./worker
+
+ENV FFMPEG_PATH=/usr/bin/ffmpeg
+CMD ["node", "worker/stream-worker.mjs"]

@@ -22,6 +22,7 @@ export interface Video {
   uploadedAt: string
   status: VideoStatusCode
   views: number
+  videoUrl?: string
 }
 
 export interface Playlist {
@@ -225,4 +226,5 @@ export interface UploadVideoInput {
   durationSeconds: number
   resolution: VideoResolution
   fileSizeMb: number
+  videoUrl?: string
 }

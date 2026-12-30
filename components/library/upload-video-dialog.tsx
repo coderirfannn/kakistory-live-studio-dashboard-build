@@ -113,19 +113,55 @@ export function UploadVideoDialog({ open, onOpenChange }: UploadVideoDialogProps
     if (uploading) return
 
     setUploading(true)
-    await new Promise<void>((resolve) => {
-      let current = 8
-      setProgress(current)
-      progressTimer.current = setInterval(() => {
-        current = Math.min(100, current + 7 + Math.random() * 9)
-        setProgress(Math.round(current))
-        if (current >= 100) {
-          if (progressTimer.current) clearInterval(progressTimer.current)
-          progressTimer.current = null
-          resolve()
+    setProgress(2)
+
+    let videoUrl: string | undefined
+    try {
+      const signRes = await fetch('/api/videos/upload-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename: file.name, contentType: file.type }),
+      })
+      const signData = (await signRes.json()) as { signedUrl?: string; publicUrl?: string; error?: string }
+      if (!signRes.ok || !signData.signedUrl || !signData.publicUrl) {
+        toast.error('Storage upload not configured', {
+          description: signData.error ?? 'Add SUPABASE_SERVICE_ROLE_KEY to enable video uploads.',
+        })
+        setUploading(false)
+        setProgress(0)
+        return
+      }
+
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest()
+        xhr.open('PUT', signData.signedUrl!)
+        xhr.setRequestHeader('Content-Type', file.type || 'video/mp4')
+        xhr.upload.onprogress = (ev) => {
+          if (ev.lengthComputable) {
+            setProgress(Math.max(5, Math.round((ev.loaded / ev.total) * 100)))
+          }
         }
-      }, 150)
-    })
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            setProgress(100)
+            resolve()
+          } else {
+            reject(new Error(`Upload failed with status ${xhr.status}`))
+          }
+        }
+        xhr.onerror = () => reject(new Error('Network error during upload'))
+        xhr.send(file)
+      })
+
+      videoUrl = signData.publicUrl
+    } catch (err) {
+      toast.error('Video upload failed', {
+        description: err instanceof Error ? err.message : 'Could not upload file to Supabase Storage.',
+      })
+      setUploading(false)
+      setProgress(0)
+      return
+    }
 
     const fileSizeMb = Math.max(1, Math.round(file.size / (1024 * 1024)))
     const durationSeconds = Math.min(2400, Math.max(180, Math.round(fileSizeMb * 0.9)))
@@ -139,6 +175,7 @@ export function UploadVideoDialog({ open, onOpenChange }: UploadVideoDialogProps
         durationSeconds,
         resolution: '1920×1080',
         fileSizeMb,
+        videoUrl,
       })
       onOpenChange(false)
     } catch {

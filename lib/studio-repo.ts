@@ -31,6 +31,7 @@ interface VideoRow {
   uploaded_at: Date | string
   status: VideoStatusCode
   views: number
+  video_url?: string | null
 }
 
 interface PlaylistRow {
@@ -91,6 +92,7 @@ function mapVideo(row: VideoRow): Video {
     uploadedAt: toIso(row.uploaded_at),
     status: row.status,
     views: row.views,
+    videoUrl: row.video_url ?? undefined,
   }
 }
 
@@ -151,10 +153,20 @@ export async function createVideo(input: UploadVideoInput): Promise<Video> {
   await ensureDatabaseInitialized()
   const id = `v-${Date.now().toString(36)}`
   const rows = await query<VideoRow>(
-    `INSERT INTO videos (id, title, description, category, thumbnail, duration_seconds, resolution, file_size_mb, status, views)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'processing',0)
+    `INSERT INTO videos (id, title, description, category, thumbnail, duration_seconds, resolution, file_size_mb, status, views, video_url)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'processing',0,$9)
      RETURNING *`,
-    [id, input.title, input.description, input.category, input.thumbnail, input.durationSeconds, input.resolution, input.fileSizeMb],
+    [
+      id,
+      input.title,
+      input.description,
+      input.category,
+      input.thumbnail,
+      input.durationSeconds,
+      input.resolution,
+      input.fileSizeMb,
+      input.videoUrl ?? null,
+    ],
   )
   return mapVideo(rows[0])
 }

@@ -59,6 +59,26 @@ async function appendLog(level, message) {
   ])
 }
 
+async function resolveMediaInput(playlistVideoIds) {
+  if (playlistVideoIds.length > 0) {
+    const { rows } = await pool.query(
+      'SELECT id, video_url FROM videos WHERE id = ANY($1::text[])',
+      [playlistVideoIds],
+    )
+    for (const vid of playlistVideoIds) {
+      const found = rows.find((r) => r.id === vid && r.video_url)
+      if (found?.video_url) return found.video_url
+    }
+  } else {
+    const { rows } = await pool.query(
+      'SELECT video_url FROM videos WHERE video_url IS NOT NULL ORDER BY uploaded_at DESC LIMIT 1',
+    )
+    if (rows[0]?.video_url) return rows[0].video_url
+  }
+
+  return findMediaFile(playlistVideoIds)
+}
+
 function findMediaFile(playlistVideoIds) {
   if (!fs.existsSync(MEDIA_DIR)) fs.mkdirSync(MEDIA_DIR, { recursive: true })
   const files = fs.readdirSync(MEDIA_DIR).filter((f) => /\.(mp4|mkv|mov|flv)$/i.test(f))
@@ -118,7 +138,8 @@ function startFfmpeg(inputFile, rtmpUrl, quality) {
     rtmpUrl,
   ]
 
-  console.log(`[worker] Starting FFmpeg -> ${path.basename(inputFile)} (${quality})`)
+  const label = inputFile.startsWith('http') ? inputFile.split('/').pop() : path.basename(inputFile)
+  console.log(`[worker] Starting FFmpeg -> ${label} (${quality})`)
   ffmpegProc = spawn(FFMPEG_BIN, args, { stdio: ['ignore', 'pipe', 'pipe'] })
 
   ffmpegProc.on('error', async (err) => {
@@ -178,17 +199,17 @@ async function tick() {
       videoIds = pRows[0]?.video_ids ?? []
     }
 
-    const mediaFile = findMediaFile(videoIds)
-    if (!mediaFile) {
+    const mediaInput = await resolveMediaInput(videoIds)
+    if (!mediaInput) {
       if (activeSignature !== 'missing-media') {
         activeSignature = 'missing-media'
-        console.warn(`[worker] No .mp4 files found in ${MEDIA_DIR}. Drop your video file(s) there!`)
-        await appendLog('warn', 'Worker waiting: add an .mp4 file to worker/media/ to begin RTMP push.')
+        console.warn(`[worker] No uploaded video URL or local .mp4 found in ${MEDIA_DIR}.`)
+        await appendLog('warn', 'Worker waiting: upload a video in Video Library or add an .mp4 to worker/media/.')
       }
       return
     }
 
-    const signature = `${mediaFile}:${rtmp.ingest_url}:${runtime.config?.quality ?? '1080p60'}`
+    const signature = `${mediaInput}:${rtmp.ingest_url}:${runtime.config?.quality ?? '1080p60'}`
     if (ffmpegProc && activeSignature === signature) {
       return
     }
@@ -196,8 +217,9 @@ async function tick() {
     stopFfmpeg('reconfiguring stream')
     activeSignature = signature
     const targetUrl = `${rtmp.ingest_url.replace(/\/$/, '')}/${streamKey}`
-    startFfmpeg(mediaFile, targetUrl, runtime.config?.quality ?? '1080p60')
-    await appendLog('success', `FFmpeg worker streaming ${path.basename(mediaFile)} to YouTube RTMP.`)
+    startFfmpeg(mediaInput, targetUrl, runtime.config?.quality ?? '1080p60')
+    const label = mediaInput.startsWith('http') ? mediaInput.split('/').pop() : path.basename(mediaInput)
+    await appendLog('success', `FFmpeg worker streaming ${label} to YouTube RTMP.`)
   } catch (err) {
     console.error('[worker] Poll error:', err.message)
   }
