@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { CalendarClock, ExternalLink, Loader2, Scissors, Send, Sparkles, Trash2 } from 'lucide-react'
+import { CalendarClock, ExternalLink, Loader2, Maximize2, Scissors, Send, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { EmptyState } from '@/components/empty-state'
@@ -11,6 +11,7 @@ import { StatusBadge } from '@/components/status-badge'
 import { useStudioData } from '@/components/studio-provider'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
@@ -34,6 +35,7 @@ export function ShortsStudioView() {
   const [loading, setLoading] = React.useState(true)
   const [generating, setGenerating] = React.useState(false)
   const [busyId, setBusyId] = React.useState<string | null>(null)
+  const [previewClip, setPreviewClip] = React.useState<ShortClip | null>(null)
 
   const [videoId, setVideoId] = React.useState('')
   const [mode, setMode] = React.useState<'auto' | 'manual'>('auto')
@@ -373,8 +375,22 @@ export function ShortsStudioView() {
                       </div>
 
                       {clip.clipUrl ? (
-                        <div className="mx-auto aspect-[9/16] max-h-64 overflow-hidden rounded-md border border-border bg-black">
-                          <video src={clip.clipUrl} controls playsInline className="size-full object-contain" />
+                        <div className="relative mx-auto h-[320px] w-[180px] overflow-hidden rounded-lg border border-border bg-black">
+                          <video
+                            src={`${clip.clipUrl}#t=0.5`}
+                            controls
+                            playsInline
+                            preload="metadata"
+                            className="size-full object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setPreviewClip(clip)}
+                            aria-label="Open full preview"
+                            className="absolute top-2 right-2 grid size-7 place-items-center rounded-md bg-black/70 text-white hover:bg-black"
+                          >
+                            <Maximize2 className="size-3.5" />
+                          </button>
                         </div>
                       ) : null}
 
@@ -457,6 +473,30 @@ export function ShortsStudioView() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={Boolean(previewClip)} onOpenChange={(open) => !open && setPreviewClip(null)}>
+        <DialogContent className="sm:max-w-sm">
+          {previewClip ? (
+            <>
+              <DialogHeader>
+                <DialogTitle className="text-base">{previewClip.title}</DialogTitle>
+                <DialogDescription>
+                  {formatClock(previewClip.startSeconds)} → {formatClock(previewClip.endSeconds)} ({previewClip.durationSeconds}s)
+                </DialogDescription>
+              </DialogHeader>
+              <div className="mx-auto aspect-[9/16] w-full max-w-[300px] overflow-hidden rounded-lg border border-border bg-black">
+                <video
+                  src={previewClip.clipUrl}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="size-full object-cover"
+                />
+              </div>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
