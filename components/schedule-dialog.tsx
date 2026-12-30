@@ -21,7 +21,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { TIMEZONES, THUMBNAILS } from '@/lib/mock-data'
+import { TIMEZONES, THUMBNAILS } from '@/lib/studio-constants'
 import { RECURRENCE_LABELS } from '@/lib/stream-meta'
 import { findScheduleConflict } from '@/lib/schedule-utils'
 import { cn } from '@/lib/utils'

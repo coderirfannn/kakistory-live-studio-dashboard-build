@@ -42,10 +42,7 @@ export function ControlRoomStatus() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-lg leading-none font-semibold tracking-wide text-foreground">{meta.label}</p>
-              <DemoBadge
-                label="Simulated worker"
-                hint="Status changes are simulated in the browser. No FFmpeg process runs and no RTMP connection is opened."
-              />
+              <DemoBadge />
             </div>
             <p className="mt-1.5 text-sm text-muted-foreground">{meta.hint}</p>
           </div>

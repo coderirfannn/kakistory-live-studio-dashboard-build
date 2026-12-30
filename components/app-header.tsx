@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useTheme } from 'next-themes'
 import { Bell, Menu, Moon, ShieldCheck, Sun } from 'lucide-react'
 import { toast } from 'sonner'
@@ -20,7 +20,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { NOTIFICATIONS } from '@/lib/mock-data'
 import { findNavItem } from '@/lib/navigation'
 import { formatRelative } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -31,6 +30,7 @@ interface AppHeaderProps {
 
 export function AppHeader({ onOpenMobileNav }: AppHeaderProps) {
   const pathname = usePathname()
+  const router = useRouter()
   const { item, group } = findNavItem(pathname)
   const { health, settings } = useStudioData()
   const { resolvedTheme, setTheme } = useTheme()
@@ -41,7 +41,18 @@ export function AppHeader({ onOpenMobileNav }: AppHeaderProps) {
     setMounted(true)
   }, [])
 
-  const unread = NOTIFICATIONS.filter((notification) => !readIds.has(notification.id)).length
+  const notifications = React.useMemo(
+    () =>
+      health.alerts.map((a) => ({
+        id: a.id,
+        title: a.title,
+        detail: a.detail,
+        timestamp: a.timestamp,
+        tone: a.severity === 'error' ? ('warning' as const) : ('info' as const),
+      })),
+    [health.alerts],
+  )
+  const unread = notifications.filter((notification) => !readIds.has(notification.id)).length
 
   const systemState: 'operational' | 'degraded' | 'down' =
     health.backend === 'down' || health.worker === 'down'
@@ -109,7 +120,7 @@ export function AppHeader({ onOpenMobileNav }: AppHeaderProps) {
           <span className={cn('size-1.5 rounded-full', statusCopy.dot)} aria-hidden="true" />
           {statusCopy.label}
           <span className="text-muted-foreground/70">·</span>
-          <span className="text-muted-foreground">Demo telemetry</span>
+          <span className="text-muted-foreground">Live telemetry</span>
         </Link>
 
         <DropdownMenu>
@@ -129,51 +140,53 @@ export function AppHeader({ onOpenMobileNav }: AppHeaderProps) {
           <DropdownMenuContent align="end" className="w-80 p-0">
             <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2.5">
               <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Notifications</span>
-              <DemoBadge label="Demo" hint="Static sample notifications from the demo dataset." />
+              <DemoBadge />
             </div>
             <ul className="max-h-80 overflow-y-auto p-1">
-              {NOTIFICATIONS.map((notification) => (
-                <li key={notification.id}>
-                  <button
-                    type="button"
-                    className="flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-                    onClick={() => {
-                      setReadIds((previous) => new Set(previous).add(notification.id))
-                    }}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={cn(
-                        'mt-1.5 size-1.5 shrink-0 rounded-full',
-                        readIds.has(notification.id)
-                          ? 'bg-border'
-                          : notification.tone === 'warning'
-                            ? 'bg-warning'
-                            : notification.tone === 'success'
-                              ? 'bg-success'
+              {notifications.length === 0 ? (
+                <li className="px-3 py-6 text-center text-xs text-muted-foreground">No new notifications.</li>
+              ) : (
+                notifications.map((notification) => (
+                  <li key={notification.id}>
+                    <button
+                      type="button"
+                      className="flex w-full items-start gap-2.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+                      onClick={() => {
+                        setReadIds((previous) => new Set(previous).add(notification.id))
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          'mt-1.5 size-1.5 shrink-0 rounded-full',
+                          readIds.has(notification.id)
+                            ? 'bg-border'
+                            : notification.tone === 'warning'
+                              ? 'bg-warning'
                               : 'bg-primary',
-                      )}
-                    />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-baseline justify-between gap-2">
-                        <span className="truncate text-xs font-medium text-foreground">{notification.title}</span>
-                        <span className="shrink-0 text-[11px] text-muted-foreground">
-                          {formatRelative(notification.timestamp, new Date('2026-12-30T18:30:00+05:30'))}
+                        )}
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-baseline justify-between gap-2">
+                          <span className="truncate text-xs font-medium text-foreground">{notification.title}</span>
+                          <span className="shrink-0 text-[11px] text-muted-foreground">
+                            {formatRelative(notification.timestamp, new Date())}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block text-xs text-pretty text-muted-foreground">
+                          {notification.detail}
                         </span>
                       </span>
-                      <span className="mt-0.5 block text-xs text-pretty text-muted-foreground">
-                        {notification.detail}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
+                    </button>
+                  </li>
+                ))
+              )}
             </ul>
             <div className="border-t border-border p-1">
               <DropdownMenuItem
                 className="justify-center text-xs text-muted-foreground"
                 onClick={() => {
-                  setReadIds(new Set(NOTIFICATIONS.map((notification) => notification.id)))
+                  setReadIds(new Set(notifications.map((notification) => notification.id)))
                   toast.success('All notifications marked as read')
                 }}
               >
@@ -220,7 +233,12 @@ export function AppHeader({ onOpenMobileNav }: AppHeaderProps) {
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
-              onClick={() => toast.info('Sign out is disabled in demo mode', { description: 'Wire this to the auth provider.' })}
+              onClick={async () => {
+                await fetch('/api/auth/logout', { method: 'POST' })
+                toast.success('Signed out')
+                router.push('/login')
+                router.refresh()
+              }}
             >
               Sign out
             </DropdownMenuItem>

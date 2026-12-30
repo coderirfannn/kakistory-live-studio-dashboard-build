@@ -14,7 +14,6 @@ import { StatusBadge } from '@/components/status-badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { formatClock, formatDateTimeShort, formatNumber } from '@/lib/format'
-import { DEMO_NOW } from '@/lib/mock-data'
 import { MODE_LABELS, type Tone } from '@/lib/stream-meta'
 import type { LiveSession, SessionStatus } from '@/types/studio'
 
@@ -116,7 +115,7 @@ export function HistoryView() {
     const windowStart =
       dateFilter === 'all'
         ? null
-        : DEMO_NOW.getTime() - DATE_WINDOW_DAYS[dateFilter] * 24 * 3600 * 1000
+        : Date.now() - DATE_WINDOW_DAYS[dateFilter] * 24 * 3600 * 1000
 
     return sessions.filter((session) => {
       const matchesQuery =

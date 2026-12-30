@@ -3,19 +3,14 @@
 import * as React from 'react'
 import { toast } from 'sonner'
 import {
-  CHANNEL_INFO,
+  DEFAULT_CHANNEL_INFO,
   DEFAULT_SETTINGS,
-  DEMO_HEALTH,
-  DEMO_PLAYLISTS,
-  DEMO_SCHEDULES,
-  DEMO_SESSIONS,
-  DEMO_VIDEOS,
-  INITIAL_ELAPSED_SECONDS,
-  INITIAL_LOGS,
+  EMPTY_HEALTH,
   INITIAL_STREAM_CONFIG,
-} from '@/lib/mock-data'
+} from '@/lib/studio-constants'
 import { resolvePlayback } from '@/lib/playback'
 import {
+  apiFetch,
   PlaylistService,
   ScheduleService,
   StreamingService,
@@ -105,33 +100,24 @@ export interface RuntimeState extends StreamRuntime {
 }
 
 function createInitialRuntime(): RuntimeState {
-  const playlist = DEMO_PLAYLISTS.find((item) => item.id === INITIAL_STREAM_CONFIG.playlistId)
-  const position = resolvePlayback(
-    playlist?.videoIds ?? [],
-    DEMO_VIDEOS,
-    INITIAL_ELAPSED_SECONDS,
-    INITIAL_STREAM_CONFIG.loop,
-  )
   return {
-    status: 'live',
+    status: 'offline',
     config: { ...INITIAL_STREAM_CONFIG },
-    elapsedSeconds: INITIAL_ELAPSED_SECONDS,
-    playbackSeconds: position.playbackSeconds,
-    playingIndex: position.index,
+    elapsedSeconds: 0,
+    playbackSeconds: 0,
+    playingIndex: 0,
   }
 }
 
 export function StudioProvider({ children }: { children: React.ReactNode }) {
-  const [videos, setVideos] = React.useState<Video[]>(() => DEMO_VIDEOS.map((video) => ({ ...video })))
-  const [playlists, setPlaylists] = React.useState<Playlist[]>(() =>
-    DEMO_PLAYLISTS.map((playlist) => ({ ...playlist, videoIds: [...playlist.videoIds] })),
-  )
-  const [schedules, setSchedules] = React.useState<Schedule[]>(() => DEMO_SCHEDULES.map((item) => ({ ...item })))
-  const [sessions] = React.useState<LiveSession[]>(() => DEMO_SESSIONS.map((session) => ({ ...session })))
-  const [channel, setChannel] = React.useState<ChannelInfo>(() => ({ ...CHANNEL_INFO }))
+  const [videos, setVideos] = React.useState<Video[]>([])
+  const [playlists, setPlaylists] = React.useState<Playlist[]>([])
+  const [schedules, setSchedules] = React.useState<Schedule[]>([])
+  const [sessions, setSessions] = React.useState<LiveSession[]>([])
+  const [channel, setChannel] = React.useState<ChannelInfo>(() => ({ ...DEFAULT_CHANNEL_INFO }))
   const [settings, setSettings] = React.useState<StudioSettings>(() => ({ ...DEFAULT_SETTINGS }))
-  const [logs, setLogs] = React.useState<LogEntry[]>(() => INITIAL_LOGS.map((entry) => ({ ...entry })))
-  const [health, setHealth] = React.useState<WorkerHealth>(() => ({ ...DEMO_HEALTH }))
+  const [logs, setLogs] = React.useState<LogEntry[]>([])
+  const [health, setHealth] = React.useState<WorkerHealth>(() => ({ ...EMPTY_HEALTH }))
   const [healthRefreshing, setHealthRefreshing] = React.useState(false)
   const [runtimeState, setRuntimeState] = React.useState<RuntimeState>(createInitialRuntime)
   const [pendingAction, setPendingAction] = React.useState<StreamContextValue['pendingAction']>(null)
@@ -153,12 +139,61 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
 
+  React.useEffect(() => {
+    let active = true
+    ;(async () => {
+      try {
+        const data = await apiFetch<{
+          videos: Video[]
+          playlists: Playlist[]
+          schedules: Schedule[]
+          sessions: LiveSession[]
+          channel: ChannelInfo
+          settings: StudioSettings
+          logs: LogEntry[]
+          runtime: StreamRuntime
+        }>('/studio/bootstrap')
+        if (!active) return
+        setVideos(data.videos)
+        setPlaylists(data.playlists)
+        setSchedules(data.schedules)
+        setSessions(data.sessions)
+        setChannel(data.channel)
+        setSettings(data.settings)
+        setLogs(data.logs)
+        const pos = resolvePlayback(
+          data.playlists.find((p) => p.id === data.runtime.config.playlistId)?.videoIds ?? [],
+          data.videos,
+          data.runtime.elapsedSeconds,
+          data.runtime.config.loop,
+        )
+        setRuntimeState({
+          ...data.runtime,
+          playbackSeconds: pos.playbackSeconds,
+          playingIndex: pos.index,
+        })
+        const nextHealth = await SystemHealthService.getHealth()
+        if (active) setHealth(nextHealth)
+      } catch (err) {
+        console.error('Failed to bootstrap live studio:', err)
+      }
+    })()
+    return () => {
+      active = false
+    }
+  }, [])
+
   const appendLogs = React.useCallback((entries: Omit<LogEntry, 'id'>[]) => {
     if (entries.length === 0) return
     setLogs((previous) => [...previous, ...entries.map(makeLog)].slice(-250))
   }, [])
 
-  const clearLogs = React.useCallback(() => setLogs([]), [])
+  const clearLogs = React.useCallback(() => {
+    setLogs([])
+    void apiFetch('/logs', { method: 'DELETE' }).catch(() => {
+      toast.error('Could not clear logs')
+    })
+  }, [])
 
   const getVideo = React.useCallback((id: string | undefined) => videos.find((video) => video.id === id), [videos])
   const getPlaylist = React.useCallback(
@@ -171,7 +206,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   const uploadVideo = React.useCallback(async (input: UploadVideoInput) => {
     const created = await VideoService.create(input)
     setVideos((previous) => [created, ...previous])
-    toast.success('Upload started (simulated)', { description: 'Processing usually takes a moment.' })
+    toast.success('Upload started', { description: 'Processing video metadata.' })
     const timer = setTimeout(async () => {
       processingTimers.current.delete(created.id)
       try {
@@ -299,18 +334,31 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
 
   const updateSettings = React.useCallback((patch: Partial<StudioSettings>) => {
     setSettings((previous) => ({ ...previous, ...patch }))
+    void apiFetch<StudioSettings>('/settings', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }).catch(() => {
+      toast.error('Could not save settings')
+    })
   }, [])
 
   const connectChannel = React.useCallback(async () => {
-    const next = await YouTubeService.connect()
-    setChannel(next)
-    toast.success('YouTube channel connected', { description: 'Demo authorization — no OAuth flow was started.' })
+    try {
+      const { url } = await YouTubeService.connect()
+      window.location.href = url
+    } catch (err) {
+      const message =
+        err && typeof err === 'object' && 'body' in err && err.body && typeof err.body === 'object' && 'error' in err.body
+          ? String((err.body as { error: unknown }).error)
+          : 'Configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in .env.local first.'
+      toast.error('YouTube OAuth not configured', { description: message })
+    }
   }, [])
 
   const disconnectChannel = React.useCallback(async () => {
     const next = await YouTubeService.disconnect()
     setChannel(next)
-    toast.success('YouTube channel disconnected', { description: 'Demo disconnect — tokens were not revoked.' })
+    toast.success('YouTube channel disconnected')
   }, [])
 
   const refreshHealth = React.useCallback(async () => {
@@ -329,6 +377,12 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
 
   const updateStreamConfig = React.useCallback((patch: Partial<StreamConfig>) => {
     setRuntimeState((previous) => ({ ...previous, config: { ...previous.config, ...patch } }))
+    void apiFetch('/streaming/config', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }).catch(() => {
+      toast.error('Could not save stream config')
+    })
   }, [])
 
   const startStream = React.useCallback(
@@ -349,8 +403,8 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         playingIndex: 0,
         config,
       }))
-      toast.success('Broadcast started (simulated)', {
-        description: 'Demo worker only — nothing was sent to YouTube.',
+      toast.success('Broadcast started', {
+        description: 'Live session saved to Supabase.',
       })
     } catch {
       setRuntimeState((previous) => ({ ...previous, status: 'error' }))
@@ -376,7 +430,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
         playbackSeconds: 0,
         playingIndex: 0,
       }))
-      toast.success('Broadcast stopped (simulated)')
+      toast.success('Broadcast stopped')
     } catch {
       toast.error('Could not stop the broadcast')
     } finally {

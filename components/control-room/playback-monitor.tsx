@@ -31,7 +31,7 @@ export function PlaybackMonitor() {
     <Card className="flex flex-col">
       <CardHeader className="flex-row items-center justify-between gap-2">
         <CardTitle>Playback monitor</CardTitle>
-        <DemoBadge label="Demo" hint="Playback, health and connection figures are simulated by the demo runtime." />
+        <DemoBadge />
       </CardHeader>
 
       <CardContent className="flex flex-1 flex-col gap-4">

@@ -70,7 +70,7 @@ export function VideoPreviewDialog({ video, onOpenChange }: VideoPreviewDialogPr
                 <dd className="tabular text-foreground">{formatFileSize(video.fileSizeMb)}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Views (demo)</dt>
+                <dt className="text-xs text-muted-foreground">Views</dt>
                 <dd className="tabular text-foreground">{formatNumber(video.views)}</dd>
               </div>
               <div>

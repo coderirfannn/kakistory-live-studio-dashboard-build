@@ -6,7 +6,7 @@ import { AnalyticsChart } from '@/components/analytics-chart'
 import { ChartSkeleton } from '@/components/loading-skeleton'
 import { SegmentedControl } from '@/components/segmented-control'
 import { useViewerSeries } from '@/hooks/use-analytics'
-import { VIEWER_RANGE_LABELS, type ViewerRange } from '@/lib/mock-data'
+import { VIEWER_RANGE_LABELS, type ViewerRange } from '@/lib/studio-constants'
 import { formatNumber } from '@/lib/format'
 
 const RANGE_OPTIONS: ReadonlyArray<{ value: ViewerRange; label: string }> = [
@@ -37,10 +37,12 @@ export function ViewerPerformanceCard() {
     )
   }
 
+  const peakViewers = data.length > 0 ? Math.max(...data.map((point) => point.viewers)) : 0
+
   return (
     <AnalyticsChart
       title="Concurrent viewers"
-      description={`${VIEWER_RANGE_LABELS[range]} · demo data, peaks at ${formatNumber(Math.max(...data.map((point) => point.viewers)))} viewers`}
+      description={`${VIEWER_RANGE_LABELS[range]} · peaks at ${formatNumber(peakViewers)} viewers`}
       data={data}
       kind="area"
       valueFormatter={(value) => formatNumber(value)}

@@ -25,7 +25,7 @@ import { Progress } from '@/components/ui/progress'
 import { Textarea } from '@/components/ui/textarea'
 import { VIDEO_CATEGORIES } from '@/components/library/video-dialogs'
 import { formatFileSize } from '@/lib/format'
-import { THUMBNAILS } from '@/lib/mock-data'
+import { THUMBNAILS } from '@/lib/studio-constants'
 import { cn } from '@/lib/utils'
 import type { VideoCategory } from '@/types/studio'
 
@@ -154,7 +154,7 @@ export function UploadVideoDialog({ open, onOpenChange }: UploadVideoDialogProps
         <DialogHeader>
           <DialogTitle>Upload video</DialogTitle>
           <DialogDescription>
-            Add a source video to the library. Uploads are simulated in this demo — the file stays in this browser.
+            Add a source video to the library and save its metadata to Supabase.
           </DialogDescription>
         </DialogHeader>
 
@@ -234,7 +234,7 @@ export function UploadVideoDialog({ open, onOpenChange }: UploadVideoDialogProps
             <div className="space-y-1.5" aria-live="polite">
               <div className="flex items-center justify-between text-xs">
                 <span className="text-muted-foreground">
-                  {progress >= 100 ? 'Transfer complete — queuing for processing…' : 'Uploading (simulated)…'}
+                  {progress >= 100 ? 'Transfer complete — saving to library…' : 'Uploading…'}
                 </span>
                 <span className="tabular font-mono text-foreground">{Math.min(100, progress)}%</span>
               </div>
@@ -296,7 +296,7 @@ export function UploadVideoDialog({ open, onOpenChange }: UploadVideoDialogProps
               })}
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Duration and resolution are generated automatically in demo mode.
+              Duration and resolution are detected automatically.
             </p>
           </fieldset>
 

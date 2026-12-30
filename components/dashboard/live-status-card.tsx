@@ -34,10 +34,7 @@ export function LiveStatusCard() {
               {meta.label}
             </StatusBadge>
             <StatusBadge tone="info">{MODE_LABELS[config.mode]}</StatusBadge>
-            <DemoBadge
-              label="Simulated state"
-              hint="The LIVE indicator reflects the in-browser demo runtime, not a YouTube broadcast. Start/stop actions are simulated by StreamingService."
-            />
+            <DemoBadge />
           </div>
 
           <h2 className="mt-3 text-xl font-semibold tracking-tight text-balance text-foreground lg:text-2xl">
@@ -71,7 +68,7 @@ export function LiveStatusCard() {
               <dd className="tabular mt-1 font-mono text-sm font-medium text-foreground">
                 {onAir ? formatClock(elapsedSeconds) : '00:00'}
               </dd>
-              <dd className="text-xs text-muted-foreground">Demo clock ticking locally</dd>
+              <dd className="text-xs text-muted-foreground">Live runtime synced with Supabase</dd>
             </div>
           </dl>
         </div>

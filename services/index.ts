@@ -1,4 +1,4 @@
-export { CLIENT_ENV, IS_DEMO_MODE, ApiError, apiFetch } from './api-client'
+export { CLIENT_ENV, ApiError, apiFetch } from './api-client'
 export { VideoService } from './videos.service'
 export { PlaylistService } from './playlists.service'
 export { ScheduleService } from './schedule.service'

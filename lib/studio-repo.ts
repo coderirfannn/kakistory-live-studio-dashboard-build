@@ -1,0 +1,429 @@
+import { query } from '@/lib/db'
+import { ensureDatabaseInitialized } from '@/lib/schema'
+import type {
+  ChannelInfo,
+  LiveSession,
+  LogEntry,
+  Playlist,
+  Schedule,
+  ScheduleStatus,
+  StreamConfig,
+  StreamRuntime,
+  StudioSettings,
+  UploadVideoInput,
+  Video,
+  VideoStatusCode,
+} from '@/types/studio'
+import type { PlaylistDraft } from '@/services/playlists.service'
+import type { ScheduleDraft } from '@/services/schedule.service'
+
+interface VideoRow {
+  id: string
+  title: string
+  description: string
+  category: Video['category']
+  thumbnail: string
+  duration_seconds: number
+  resolution: Video['resolution']
+  file_size_mb: number
+  uploaded_at: Date | string
+  status: VideoStatusCode
+  views: number
+}
+
+interface PlaylistRow {
+  id: string
+  name: string
+  description: string
+  thumbnail: string
+  video_ids: string[]
+  loop: boolean
+  updated_at: Date | string
+}
+
+interface ScheduleRow {
+  id: string
+  name: string
+  stream_title: string
+  description: string
+  playlist_id: string
+  thumbnail: string
+  date: string
+  start_time: string
+  end_date: string
+  end_time: string
+  timezone: string
+  recurrence: Schedule['recurrence']
+  status: ScheduleStatus
+}
+
+interface SessionRow {
+  id: string
+  title: string
+  playlist_id: string
+  playlist_name: string
+  mode: LiveSession['mode']
+  started_at: Date | string
+  ended_at: Date | string | null
+  duration_seconds: number
+  peak_viewers: number
+  status: LiveSession['status']
+  views: number
+  watch_time_hours: number
+}
+
+function toIso(value: Date | string): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString()
+}
+
+function mapVideo(row: VideoRow): Video {
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    category: row.category,
+    thumbnail: row.thumbnail,
+    durationSeconds: row.duration_seconds,
+    resolution: row.resolution,
+    fileSizeMb: row.file_size_mb,
+    uploadedAt: toIso(row.uploaded_at),
+    status: row.status,
+    views: row.views,
+  }
+}
+
+function mapPlaylist(row: PlaylistRow): Playlist {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    thumbnail: row.thumbnail,
+    videoIds: row.video_ids ?? [],
+    loop: row.loop,
+    updatedAt: toIso(row.updated_at),
+  }
+}
+
+function mapSchedule(row: ScheduleRow): Schedule {
+  return {
+    id: row.id,
+    name: row.name,
+    streamTitle: row.stream_title,
+    description: row.description,
+    playlistId: row.playlist_id,
+    thumbnail: row.thumbnail,
+    date: row.date,
+    startTime: row.start_time,
+    endDate: row.end_date,
+    endTime: row.end_time,
+    timezone: row.timezone,
+    recurrence: row.recurrence,
+    status: row.status,
+  }
+}
+
+function mapSession(row: SessionRow): LiveSession {
+  return {
+    id: row.id,
+    title: row.title,
+    playlistId: row.playlist_id,
+    playlistName: row.playlist_name,
+    mode: row.mode,
+    startedAt: toIso(row.started_at),
+    endedAt: row.ended_at ? toIso(row.ended_at) : null,
+    durationSeconds: row.duration_seconds,
+    peakViewers: row.peak_viewers,
+    status: row.status,
+    views: row.views,
+    watchTimeHours: Number(row.watch_time_hours),
+  }
+}
+
+export async function listVideos(): Promise<Video[]> {
+  await ensureDatabaseInitialized()
+  const rows = await query<VideoRow>('SELECT * FROM videos ORDER BY uploaded_at DESC')
+  return rows.map(mapVideo)
+}
+
+export async function createVideo(input: UploadVideoInput): Promise<Video> {
+  await ensureDatabaseInitialized()
+  const id = `v-${Date.now().toString(36)}`
+  const rows = await query<VideoRow>(
+    `INSERT INTO videos (id, title, description, category, thumbnail, duration_seconds, resolution, file_size_mb, status, views)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'processing',0)
+     RETURNING *`,
+    [id, input.title, input.description, input.category, input.thumbnail, input.durationSeconds, input.resolution, input.fileSizeMb],
+  )
+  return mapVideo(rows[0])
+}
+
+export async function updateVideo(id: string, patch: Partial<Omit<Video, 'id'>>): Promise<Video | null> {
+  await ensureDatabaseInitialized()
+  const existing = await query<VideoRow>('SELECT * FROM videos WHERE id = $1', [id])
+  if (existing.length === 0) return null
+  const cur = existing[0]
+  const rows = await query<VideoRow>(
+    `UPDATE videos
+     SET title = $2, description = $3, category = $4, thumbnail = $5, duration_seconds = $6, resolution = $7, file_size_mb = $8, status = $9, views = $10
+     WHERE id = $1
+     RETURNING *`,
+    [
+      id,
+      patch.title ?? cur.title,
+      patch.description ?? cur.description,
+      patch.category ?? cur.category,
+      patch.thumbnail ?? cur.thumbnail,
+      patch.durationSeconds ?? cur.duration_seconds,
+      patch.resolution ?? cur.resolution,
+      patch.fileSizeMb ?? cur.file_size_mb,
+      patch.status ?? cur.status,
+      patch.views ?? cur.views,
+    ],
+  )
+  return mapVideo(rows[0])
+}
+
+export async function deleteVideo(id: string): Promise<void> {
+  await ensureDatabaseInitialized()
+  await query('UPDATE playlists SET video_ids = array_remove(video_ids, $1), updated_at = NOW() WHERE $1 = ANY(video_ids)', [id])
+  await query('DELETE FROM videos WHERE id = $1', [id])
+}
+
+export async function listPlaylists(): Promise<Playlist[]> {
+  await ensureDatabaseInitialized()
+  const rows = await query<PlaylistRow>('SELECT * FROM playlists ORDER BY updated_at DESC')
+  return rows.map(mapPlaylist)
+}
+
+export async function createPlaylist(draft: PlaylistDraft): Promise<Playlist> {
+  await ensureDatabaseInitialized()
+  const id = `p-${Date.now().toString(36)}`
+  const rows = await query<PlaylistRow>(
+    `INSERT INTO playlists (id, name, description, thumbnail, video_ids, loop, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,NOW())
+     RETURNING *`,
+    [id, draft.name, draft.description, draft.thumbnail, draft.videoIds, draft.loop],
+  )
+  return mapPlaylist(rows[0])
+}
+
+export async function updatePlaylist(id: string, patch: Partial<PlaylistDraft>): Promise<Playlist | null> {
+  await ensureDatabaseInitialized()
+  const existing = await query<PlaylistRow>('SELECT * FROM playlists WHERE id = $1', [id])
+  if (existing.length === 0) return null
+  const cur = existing[0]
+  const rows = await query<PlaylistRow>(
+    `UPDATE playlists
+     SET name = $2, description = $3, thumbnail = $4, video_ids = $5, loop = $6, updated_at = NOW()
+     WHERE id = $1
+     RETURNING *`,
+    [
+      id,
+      patch.name ?? cur.name,
+      patch.description ?? cur.description,
+      patch.thumbnail ?? cur.thumbnail,
+      patch.videoIds ?? cur.video_ids,
+      patch.loop ?? cur.loop,
+    ],
+  )
+  return mapPlaylist(rows[0])
+}
+
+export async function deletePlaylist(id: string): Promise<void> {
+  await ensureDatabaseInitialized()
+  await query('DELETE FROM playlists WHERE id = $1', [id])
+}
+
+export async function listSchedules(): Promise<Schedule[]> {
+  await ensureDatabaseInitialized()
+  const rows = await query<ScheduleRow>('SELECT * FROM schedules ORDER BY date ASC, start_time ASC')
+  return rows.map(mapSchedule)
+}
+
+export async function createSchedule(draft: ScheduleDraft): Promise<Schedule> {
+  await ensureDatabaseInitialized()
+  const id = `s-${Date.now().toString(36)}`
+  const rows = await query<ScheduleRow>(
+    `INSERT INTO schedules (id, name, stream_title, description, playlist_id, thumbnail, date, start_time, end_date, end_time, timezone, recurrence, status)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'scheduled')
+     RETURNING *`,
+    [
+      id,
+      draft.name,
+      draft.streamTitle,
+      draft.description,
+      draft.playlistId,
+      draft.thumbnail,
+      draft.date,
+      draft.startTime,
+      draft.endDate,
+      draft.endTime,
+      draft.timezone,
+      draft.recurrence,
+    ],
+  )
+  return mapSchedule(rows[0])
+}
+
+export async function updateSchedule(
+  id: string,
+  patch: Partial<ScheduleDraft> & { status?: ScheduleStatus },
+): Promise<Schedule | null> {
+  await ensureDatabaseInitialized()
+  const existing = await query<ScheduleRow>('SELECT * FROM schedules WHERE id = $1', [id])
+  if (existing.length === 0) return null
+  const cur = existing[0]
+  const rows = await query<ScheduleRow>(
+    `UPDATE schedules
+     SET name = $2, stream_title = $3, description = $4, playlist_id = $5, thumbnail = $6,
+         date = $7, start_time = $8, end_date = $9, end_time = $10, timezone = $11, recurrence = $12, status = $13
+     WHERE id = $1
+     RETURNING *`,
+    [
+      id,
+      patch.name ?? cur.name,
+      patch.streamTitle ?? cur.stream_title,
+      patch.description ?? cur.description,
+      patch.playlistId ?? cur.playlist_id,
+      patch.thumbnail ?? cur.thumbnail,
+      patch.date ?? cur.date,
+      patch.startTime ?? cur.start_time,
+      patch.endDate ?? cur.end_date,
+      patch.endTime ?? cur.end_time,
+      patch.timezone ?? cur.timezone,
+      patch.recurrence ?? cur.recurrence,
+      patch.status ?? cur.status,
+    ],
+  )
+  return mapSchedule(rows[0])
+}
+
+export async function deleteSchedule(id: string): Promise<void> {
+  await ensureDatabaseInitialized()
+  await query('DELETE FROM schedules WHERE id = $1', [id])
+}
+
+export async function listSessions(): Promise<LiveSession[]> {
+  await ensureDatabaseInitialized()
+  const rows = await query<SessionRow>('SELECT * FROM live_sessions ORDER BY started_at DESC')
+  return rows.map(mapSession)
+}
+
+export async function getRuntime(): Promise<StreamRuntime> {
+  await ensureDatabaseInitialized()
+  const rows = await query<{
+    status: StreamRuntime['status']
+    config: StreamConfig
+    elapsed_seconds: number
+    playback_seconds: number
+  }>("SELECT status, config, elapsed_seconds, playback_seconds FROM stream_runtime WHERE id = 'default'")
+  const row = rows[0]
+  return {
+    status: row.status,
+    config: row.config,
+    elapsedSeconds: row.elapsed_seconds,
+    playbackSeconds: row.playback_seconds,
+  }
+}
+
+export async function updateRuntime(
+  patch: Partial<StreamRuntime> & { config?: StreamConfig },
+): Promise<StreamRuntime> {
+  await ensureDatabaseInitialized()
+  const cur = await getRuntime()
+  const next: StreamRuntime = {
+    status: patch.status ?? cur.status,
+    config: patch.config ?? cur.config,
+    elapsedSeconds: patch.elapsedSeconds ?? cur.elapsedSeconds,
+    playbackSeconds: patch.playbackSeconds ?? cur.playbackSeconds,
+  }
+  await query(
+    `UPDATE stream_runtime
+     SET status = $1, config = $2::jsonb, elapsed_seconds = $3, playback_seconds = $4, updated_at = NOW()
+     WHERE id = 'default'`,
+    [next.status, JSON.stringify(next.config), next.elapsedSeconds, next.playbackSeconds],
+  )
+  return next
+}
+
+export async function listLogs(limit = 200): Promise<LogEntry[]> {
+  await ensureDatabaseInitialized()
+  const rows = await query<LogEntry>(
+    'SELECT id, time, level, message FROM stream_logs ORDER BY created_at ASC LIMIT $1',
+    [limit],
+  )
+  return rows
+}
+
+export async function appendLogs(entries: Omit<LogEntry, 'id'>[]): Promise<LogEntry[]> {
+  await ensureDatabaseInitialized()
+  const inserted: LogEntry[] = []
+  for (let i = 0; i < entries.length; i += 1) {
+    const entry = entries[i]
+    const id = `log-${Date.now().toString(36)}-${i}-${Math.random().toString(36).slice(2, 6)}`
+    await query('INSERT INTO stream_logs (id, time, level, message) VALUES ($1,$2,$3,$4)', [
+      id,
+      entry.time,
+      entry.level,
+      entry.message,
+    ])
+    inserted.push({ id, ...entry })
+  }
+  return inserted
+}
+
+export async function clearLogs(): Promise<void> {
+  await ensureDatabaseInitialized()
+  await query('DELETE FROM stream_logs')
+}
+
+export async function startLiveSession(config: StreamConfig): Promise<LiveSession> {
+  await ensureDatabaseInitialized()
+  const playlists = await listPlaylists()
+  const playlist = playlists.find((p) => p.id === config.playlistId)
+  const id = `SES-${Date.now().toString(36).toUpperCase()}`
+  const rows = await query<SessionRow>(
+    `INSERT INTO live_sessions (id, title, playlist_id, playlist_name, mode, started_at, ended_at, duration_seconds, peak_viewers, status, views, watch_time_hours)
+     VALUES ($1,$2,$3,$4,$5,NOW(),NULL,0,0,'live',0,0)
+     RETURNING *`,
+    [id, config.title || 'Live Stream', config.playlistId, playlist?.name ?? 'Default Playlist', config.mode],
+  )
+  return mapSession(rows[0])
+}
+
+export async function stopActiveLiveSession(): Promise<void> {
+  await ensureDatabaseInitialized()
+  await query(
+    `UPDATE live_sessions
+     SET status = 'completed',
+         ended_at = NOW(),
+         duration_seconds = GREATEST(0, EXTRACT(EPOCH FROM (NOW() - started_at))::integer)
+     WHERE status = 'live'`,
+  )
+}
+
+export async function getSettingsAndChannel(): Promise<{ settings: StudioSettings; channel: ChannelInfo }> {
+  await ensureDatabaseInitialized()
+  const rows = await query<{ settings: StudioSettings; channel: ChannelInfo }>(
+    "SELECT settings, channel FROM studio_settings WHERE id = 'default'",
+  )
+  return rows[0]
+}
+
+export async function updateSettings(patch: Partial<StudioSettings>): Promise<StudioSettings> {
+  const { settings } = await getSettingsAndChannel()
+  const next = { ...settings, ...patch }
+  await query("UPDATE studio_settings SET settings = $1::jsonb, updated_at = NOW() WHERE id = 'default'", [
+    JSON.stringify(next),
+  ])
+  return next
+}
+
+export async function updateChannel(patch: Partial<ChannelInfo>): Promise<ChannelInfo> {
+  const { channel } = await getSettingsAndChannel()
+  const next = { ...channel, ...patch }
+  await query("UPDATE studio_settings SET channel = $1::jsonb, updated_at = NOW() WHERE id = 'default'", [
+    JSON.stringify(next),
+  ])
+  return next
+}

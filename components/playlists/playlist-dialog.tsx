@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { THUMBNAILS } from '@/lib/mock-data'
+import { THUMBNAILS } from '@/lib/studio-constants'
 import { cn } from '@/lib/utils'
 import type { Playlist } from '@/types/studio'
 

@@ -16,7 +16,7 @@ export default function ControlRoomPage() {
     <div className="space-y-6">
       <PageHeader
         title="Live Control Room"
-        description="Start, stop and monitor the KakiStoryChannel broadcast. Every action here runs against the demo worker."
+        description="Start, stop and monitor the KakiStoryChannel broadcast."
       />
 
       <ControlRoomStatus />

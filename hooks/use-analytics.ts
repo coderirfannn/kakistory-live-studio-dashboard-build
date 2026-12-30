@@ -2,7 +2,7 @@
 
 import useSWR from 'swr'
 
-import type { ViewerRange } from '@/lib/mock-data'
+import type { ViewerRange } from '@/lib/studio-constants'
 import { AnalyticsService } from '@/services'
 
 export function useViewerSeries(range: ViewerRange) {

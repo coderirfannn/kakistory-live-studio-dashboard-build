@@ -18,7 +18,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAnalytics } from '@/hooks/use-analytics'
 import { formatClock, formatCompact, formatDateTime, formatHoursMinutes, formatNumber } from '@/lib/format'
-import { IS_DEMO_MODE } from '@/services'
 import type { SessionStatus, StreamPerformanceRow } from '@/types/studio'
 
 type PresetRange = '7d' | '30d' | '90d'
@@ -150,11 +149,7 @@ export function AnalyticsView() {
               Custom range{customDays ? ` · ${customDays}d` : ''}
             </Button>
           </div>
-          <p className="text-xs text-muted-foreground">
-            {IS_DEMO_MODE
-              ? 'Demo dataset generated locally · AnalyticsService.getAnalytics()'
-              : 'Live data from the studio analytics API'}
-          </p>
+          <p className="text-xs text-muted-foreground">Live data from Supabase Postgres</p>
         </div>
 
         {customOpen ? (
@@ -240,7 +235,7 @@ export function AnalyticsView() {
           <div className="grid gap-4 lg:grid-cols-2">
             <AnalyticsChart
               title="Concurrent viewers over time"
-              description={`Average concurrent viewers · ${data.rangeLabel} · demo data`}
+              description={`Average concurrent viewers · ${data.rangeLabel}`}
               data={data.viewersOverTime}
               kind="area"
               color="var(--chart-1)"

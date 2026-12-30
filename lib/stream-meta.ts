@@ -19,7 +19,7 @@ export const MODE_LABELS: Record<StreamMode, string> = {
 export const STREAM_STATUS_META: Record<StreamStatus, { label: string; tone: Tone; hint: string }> = {
   offline: { label: 'OFFLINE', tone: 'neutral', hint: 'No broadcast is running.' },
   connecting: { label: 'CONNECTING', tone: 'warning', hint: 'Handshaking with the streaming worker.' },
-  live: { label: 'LIVE', tone: 'success', hint: 'Broadcast is on air (simulated in demo mode).' },
+  live: { label: 'LIVE', tone: 'success', hint: 'Broadcast is on air and synced with Supabase.' },
   paused: { label: 'PAUSED', tone: 'warning', hint: 'Broadcast is live but playback is paused.' },
   error: { label: 'ERROR', tone: 'danger', hint: 'The worker reported a failure.' },
 }

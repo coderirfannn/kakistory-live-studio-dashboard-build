@@ -64,18 +64,17 @@ export function SessionDetailsDialog({ session, onOpenChange }: SessionDetailsDi
                 <dd className="tabular text-foreground">{formatNumber(session.peakViewers)}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Views (demo)</dt>
+                <dt className="text-xs text-muted-foreground">Views</dt>
                 <dd className="tabular text-foreground">{formatNumber(session.views)}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Watch time (demo)</dt>
+                <dt className="text-xs text-muted-foreground">Watch time</dt>
                 <dd className="tabular text-foreground">{session.watchTimeHours.toFixed(1)} h</dd>
               </div>
             </dl>
 
             <p className="text-xs text-muted-foreground">
-              Session metrics are demo values. The real values will come from the YouTube Analytics API once the
-              backend is connected.
+              Session metrics are persisted in Supabase Postgres and updated as broadcasts complete.
             </p>
 
             <DialogFooter className="-mx-4 -mb-4">

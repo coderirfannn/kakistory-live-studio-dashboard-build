@@ -94,10 +94,10 @@ export function ScheduleView() {
     <div className="space-y-6">
       <PageHeader
         title="Schedule Manager"
-        description="Plan scheduled broadcasts. The frontend blocks overlapping slots; the backend will repeat the same check when the scheduler is connected."
+        description="Plan scheduled broadcasts with server-side overlap protection in Supabase."
         actions={
           <>
-            <DemoBadge hint="Schedules are stored in the demo state for this session. No automatic broadcast will start." />
+            <DemoBadge />
             <Button className="h-9 px-3.5" onClick={() => openCreate()}>
               <CalendarPlus aria-hidden="true" />
               Create schedule

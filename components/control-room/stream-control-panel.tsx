@@ -230,7 +230,7 @@ export function StreamControlPanel() {
                       Upload thumbnail
                     </Button>
                     <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
-                      PNG or JPG, up to 2 MB. Stored locally for this demo session.
+                      PNG or JPG, up to 2 MB. Stored in stream configuration.
                     </p>
                     <input
                       ref={fileInputRef}
@@ -315,13 +315,12 @@ export function StreamControlPanel() {
         description={
           <div className="space-y-2">
             <p>
-              This is demo mode. The studio will simulate the worker sequence (playlist load → FFmpeg → RTMP) and
-              update the dashboard, but <span className="font-medium text-foreground">no broadcast is sent to YouTube</span>.
+              Starting the broadcast will persist the live session in Supabase Postgres and start the broadcast timer.
             </p>
-            <p>The log panel will show each simulated step.</p>
+            <p>The log panel will record each broadcast step.</p>
           </div>
         }
-        confirmLabel="Start simulated live"
+        confirmLabel="Start live broadcast"
         cancelLabel="Cancel"
         tone="default"
         onConfirm={() => {

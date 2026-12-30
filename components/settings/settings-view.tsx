@@ -20,7 +20,7 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { formatCompact, formatDate } from '@/lib/format'
 import { QUALITY_PRESETS, STREAM_QUALITIES } from '@/lib/stream-meta'
-import { TIMEZONES } from '@/lib/mock-data'
+import { TIMEZONES } from '@/lib/studio-constants'
 import type { StreamMode, StreamQuality } from '@/types/studio'
 
 const TIMEZONE_OPTIONS = TIMEZONES.map((zone) => ({ value: zone, label: zone.replace('_', ' ') }))
