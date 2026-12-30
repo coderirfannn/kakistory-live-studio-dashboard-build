@@ -186,7 +186,9 @@ function YouTubeSettings() {
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Granted scopes</dt>
-            <dd className="mt-0.5 font-mono text-xs text-foreground">youtube.readonly, youtube.upload</dd>
+            <dd className="mt-0.5 font-mono text-xs text-foreground">
+              {channel.connected ? 'youtube, youtube.readonly' : '—'}
+            </dd>
           </div>
           <div>
             <dt className="text-xs text-muted-foreground">Token handling</dt>
@@ -230,17 +232,14 @@ function YouTubeSettings() {
               Connect YouTube
             </Button>
           )}
-          <DemoBadge
-            label="Simulated OAuth"
-            hint="Connecting or disconnecting only updates local demo state. The real integration runs the OAuth flow on the server and keeps refresh tokens there."
-          />
+          <DemoBadge />
         </div>
       </SectionCard>
 
       <ConfirmDialog
         open={confirmDisconnect}
         onOpenChange={setConfirmDisconnect}
-        title="Disconnect KakiStoryChannel?"
+        title={`Disconnect ${channel.name}?`}
         description="Broadcasts cannot start while the channel is disconnected. You can reconnect at any time."
         confirmLabel="Disconnect"
         onConfirm={() => void disconnectChannel()}
@@ -547,39 +546,19 @@ function SecuritySettings() {
 
       <SectionCard title="Active sessions" description="Devices currently signed in to KakiStory Live Studio.">
         <ul className="divide-y divide-border">
-          <li className="flex items-center justify-between gap-3 py-3 first:pt-0">
+          <li className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
             <div className="flex items-center gap-3">
               <span className="grid size-9 place-items-center rounded-lg border border-border bg-secondary/50 text-muted-foreground">
                 <Monitor className="size-4" aria-hidden="true" />
               </span>
               <div>
-                <p className="text-sm font-medium text-foreground">This device · Chrome on Linux</p>
-                <p className="text-xs text-muted-foreground">Pune, IN · Active now</p>
+                <p className="text-sm font-medium text-foreground">Current admin session</p>
+                <p className="text-xs text-muted-foreground">Signed-in HttpOnly cookie session · Active now</p>
               </div>
             </div>
             <StatusBadge tone="success" dot>
               Current
             </StatusBadge>
-          </li>
-          <li className="flex items-center justify-between gap-3 py-3 last:pb-0">
-            <div className="flex items-center gap-3">
-              <span className="grid size-9 place-items-center rounded-lg border border-border bg-secondary/50 text-muted-foreground">
-                <Smartphone className="size-4" aria-hidden="true" />
-              </span>
-              <div>
-                <p className="text-sm font-medium text-foreground">iPhone 15 · Safari</p>
-                <p className="text-xs text-muted-foreground">Mumbai, IN · Signed in 2 days ago</p>
-              </div>
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                toast.success('Session revoked (simulated)', { description: 'Auth session management is not wired in demo mode.' })
-              }
-            >
-              Revoke
-            </Button>
           </li>
         </ul>
 
@@ -587,19 +566,14 @@ function SecuritySettings() {
           <Button
             variant="outline"
             className="border-primary/40 text-primary hover:bg-primary/10 hover:text-primary"
-            onClick={() => toast.info('Sign out is disabled in demo mode', { description: 'Wire this to the auth provider.' })}
+            onClick={async () => {
+              await fetch('/api/auth/logout', { method: 'POST' })
+              toast.success('Signed out')
+              window.location.href = '/login'
+            }}
           >
             <LogOut aria-hidden="true" />
             Sign out
-          </Button>
-          <Button
-            variant="ghost"
-            onClick={() =>
-              toast.success('Other sessions signed out (simulated)', { description: 'Auth session management is not wired in demo mode.' })
-            }
-          >
-            <ShieldCheck aria-hidden="true" />
-            Sign out other sessions
           </Button>
         </div>
       </SectionCard>
@@ -617,7 +591,7 @@ export function SettingsView() {
       <PageHeader
         title="Settings"
         description="Channel connection, streaming defaults, notifications and admin security."
-        actions={<DemoBadge hint="Settings are kept in the browser for this demo session. In production these sections persist through the backend." />}
+        actions={<DemoBadge />}
       />
 
       <Tabs value={tab} onValueChange={setTab} orientation="vertical" className="flex flex-col gap-4 lg:flex-row lg:gap-6">
