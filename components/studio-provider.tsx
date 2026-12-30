@@ -99,27 +99,59 @@ export interface RuntimeState extends StreamRuntime {
   playingIndex: number
 }
 
-function createInitialRuntime(): RuntimeState {
+export interface StudioBootstrapData {
+  videos: Video[]
+  playlists: Playlist[]
+  schedules: Schedule[]
+  sessions: LiveSession[]
+  channel: ChannelInfo | null
+  settings: StudioSettings | null
+  logs: LogEntry[]
+  runtime: StreamRuntime | null
+  health?: WorkerHealth
+}
+
+function createInitialRuntime(initialData?: StudioBootstrapData): RuntimeState {
+  if (!initialData?.runtime) {
+    return {
+      status: 'offline',
+      config: { ...INITIAL_STREAM_CONFIG },
+      elapsedSeconds: 0,
+      playbackSeconds: 0,
+      playingIndex: 0,
+    }
+  }
+  const playlist = initialData.playlists.find((p) => p.id === initialData.runtime!.config.playlistId)
+  const pos = resolvePlayback(
+    playlist?.videoIds ?? [],
+    initialData.videos,
+    initialData.runtime.elapsedSeconds,
+    initialData.runtime.config.loop,
+  )
   return {
-    status: 'offline',
-    config: { ...INITIAL_STREAM_CONFIG },
-    elapsedSeconds: 0,
-    playbackSeconds: 0,
-    playingIndex: 0,
+    ...initialData.runtime,
+    playbackSeconds: pos.playbackSeconds,
+    playingIndex: pos.index,
   }
 }
 
-export function StudioProvider({ children }: { children: React.ReactNode }) {
-  const [videos, setVideos] = React.useState<Video[]>([])
-  const [playlists, setPlaylists] = React.useState<Playlist[]>([])
-  const [schedules, setSchedules] = React.useState<Schedule[]>([])
-  const [sessions, setSessions] = React.useState<LiveSession[]>([])
-  const [channel, setChannel] = React.useState<ChannelInfo>(() => ({ ...DEFAULT_CHANNEL_INFO }))
-  const [settings, setSettings] = React.useState<StudioSettings>(() => ({ ...DEFAULT_SETTINGS }))
-  const [logs, setLogs] = React.useState<LogEntry[]>([])
-  const [health, setHealth] = React.useState<WorkerHealth>(() => ({ ...EMPTY_HEALTH }))
+export function StudioProvider({
+  children,
+  initialData,
+}: {
+  children: React.ReactNode
+  initialData?: StudioBootstrapData
+}) {
+  const [videos, setVideos] = React.useState<Video[]>(() => initialData?.videos ?? [])
+  const [playlists, setPlaylists] = React.useState<Playlist[]>(() => initialData?.playlists ?? [])
+  const [schedules, setSchedules] = React.useState<Schedule[]>(() => initialData?.schedules ?? [])
+  const [sessions, setSessions] = React.useState<LiveSession[]>(() => initialData?.sessions ?? [])
+  const [channel, setChannel] = React.useState<ChannelInfo>(() => initialData?.channel ?? { ...DEFAULT_CHANNEL_INFO })
+  const [settings, setSettings] = React.useState<StudioSettings>(() => initialData?.settings ?? { ...DEFAULT_SETTINGS })
+  const [logs, setLogs] = React.useState<LogEntry[]>(() => initialData?.logs ?? [])
+  const [health, setHealth] = React.useState<WorkerHealth>(() => initialData?.health ?? { ...EMPTY_HEALTH })
   const [healthRefreshing, setHealthRefreshing] = React.useState(false)
-  const [runtimeState, setRuntimeState] = React.useState<RuntimeState>(createInitialRuntime)
+  const [runtimeState, setRuntimeState] = React.useState<RuntimeState>(() => createInitialRuntime(initialData))
   const [pendingAction, setPendingAction] = React.useState<StreamContextValue['pendingAction']>(null)
 
   const videosRef = React.useRef(videos)
@@ -140,22 +172,11 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   React.useEffect(() => {
+    if (initialData) return
     let active = true
     ;(async () => {
       try {
-        const [data, nextHealth] = await Promise.all([
-          apiFetch<{
-            videos: Video[]
-            playlists: Playlist[]
-            schedules: Schedule[]
-            sessions: LiveSession[]
-            channel: ChannelInfo | null
-            settings: StudioSettings | null
-            logs: LogEntry[]
-            runtime: StreamRuntime | null
-          }>('/studio/bootstrap'),
-          SystemHealthService.getHealth(),
-        ])
+        const data = await apiFetch<StudioBootstrapData>('/studio/bootstrap')
         if (!active) return
         setVideos(data.videos)
         setPlaylists(data.playlists)
@@ -177,7 +198,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
             playingIndex: pos.index,
           })
         }
-        setHealth(nextHealth)
+        if (data.health) setHealth(data.health)
       } catch (err) {
         console.error('Failed to bootstrap live studio:', err)
       }
@@ -185,7 +206,7 @@ export function StudioProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false
     }
-  }, [])
+  }, [initialData])
 
   const appendLogs = React.useCallback((entries: Omit<LogEntry, 'id'>[]) => {
     if (entries.length === 0) return
